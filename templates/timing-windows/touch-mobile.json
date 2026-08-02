@@ -1,0 +1,158 @@
+{
+  "_meta": {
+    "template": "timing-windows-touch-mobile",
+    "implements": "steering/timing-windows.md §2 derivation applied to touch input",
+    "relatedSteering": [
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W fairness rule)",
+      "steering/platform-latency.md §3.1 (per-frame polling jitter)",
+      "steering/platform-latency.md §5.2 (mobile structural facts)",
+      "steering/platform-latency.md §4 (Bluetooth audio)",
+      "steering/audio-input-offset.md §2.4 (why offset must allow negative values on touch)"
+    ],
+    "confidence": "Derivation HIGH (standard normal quantiles). All sigma_p inputs UNVERIFIED, and the touch-specific sigma_p values are extrapolations - measure them.",
+    "warning": "Touch input has both higher latency and higher jitter than physical keys, and the display latency term D frequently exceeds the audio latency term A. That last point means audioOffset is often NEGATIVE on these devices - if your settings UI clamps offset to non-negative, those players can never calibrate. See audio-input-offset.md §2.4."
+  },
+
+  "presetName": "Touch / mobile",
+  "targetAudience": "Touchscreen players on phones and tablets",
+  "recommendedFor": "Mobile rhythm games with touch input, where measured jitter rules out narrower presets",
+
+  "derivation": {
+    "formula": "W = z * sigma_p",
+    "formulaSource": "P(|error| <= W) = 2*Phi(W / sigma_p) - 1, inverted. steering/timing-windows.md §2.1",
+    "assumedPlayerPrecision_sigma_p_ms": {
+      "skilled": 18,
+      "average": 30,
+      "casual": 45,
+      "confidence": "UNVERIFIED",
+      "note": "These are deliberately larger than the keyboard/controller reference values in timing-windows.md §2.2, on the reasoning that touch gives less tactile feedback about the moment of actuation. That reasoning is plausible but UNVERIFIED - it is exactly the kind of assumption you should replace with measurement. Collect raw residuals from your calibration flow."
+    },
+    "steps": [
+      "W_perfect: target ~95% for touch-skilled (sigma_p = 18). z = 1.96. W = 1.96 * 18 = 35.28, rounded to 35.",
+      "W_great:   target ~95% for touch-average (sigma_p = 30). z = 1.96. W = 1.96 * 30 = 58.8, rounded to 60.",
+      "W_good:    target ~95% for touch-casual  (sigma_p = 45). z = 1.96. W = 1.96 * 45 = 88.2, rounded to 90.",
+      "W_miss:    constrained by adjacent-note overlap - see constraints."
+    ],
+    "designIntent": "Each tier is set so that one audience segment clears it about 95% of the time. That produces a ladder where every segment has a tier they reliably achieve, which matters more on mobile than elsewhere because the audience range is wider."
+  },
+
+  "windows_ms": {
+    "_note": "Symmetric windows. Values are the half-width.",
+    "perfect": 35,
+    "great": 60,
+    "good": 90,
+    "miss": null,
+    "miss_note": "Set from your hardest chart's minimum same-lane interval: W_miss <= Delta_min / 2, and W_miss >= 90."
+  },
+
+  "symmetry": {
+    "symmetric": true,
+    "rationale": "Symmetric by default. See timing-windows.md §6. If you do adopt asymmetry, showing the early/late direction in the judgment feedback becomes more important, not less, because players need to attribute their error correctly."
+  },
+
+  "hitRateMatrix": {
+    "_note": "P = 2*Phi(W / sigma_p) - 1, using the assumed touch sigma_p above. Cumulative.",
+    "_columns": ["perfect (±35)", "great or better (±60)", "good or better (±90)"],
+    "skilled_sigma18": ["94.8%", "99.9%", "~100%"],
+    "average_sigma30": ["75.7%", "95.4%", "99.7%"],
+    "casual_sigma45": ["56.3%", "81.8%", "95.4%"],
+    "readings": [
+      "Casual touch players get Perfect 56% of the time, which is markedly more generous than the 43% the standard 3-tier preset gives casual players. That is intentional - touch players are absorbing more hardware-induced error, so the same subjective experience requires wider windows.",
+      "Skilled touch players sit at 94.8% Perfect, so discrimination between skilled and average is 94.8% versus 75.7%. That is workable but weaker than the desktop equivalent.",
+      "If your leaderboard mixes touch and physical-button players, these rates are not comparable and the ranking will reflect input method. Either separate the boards or derive a single window from the touch measurement."
+    ]
+  },
+
+  "constraints": {
+    "fairness": {
+      "rule": "sigma_j <= 0.15 * W_narrowest",
+      "source": "steering/timing-windows.md §4.5",
+      "W_narrowest_ms": 35,
+      "requiredMaxJitterSigma_ms": 5.25,
+      "platformJitterSigma_ms": null,
+      "platformJitterSigma_source": "Fill from templates/latency-budgets/android.json or ios.json. Must be MEASURED per device model.",
+      "passes": null,
+      "pollingNote": "Per-frame input polling contributes sigma_j = (1000/fps)/sqrt(12) on its own: 4.81 ms at 60 fps, 9.62 ms at 30 fps. At 60 fps that alone consumes almost the entire 5.25 ms budget, leaving nothing for touch sampling or audio jitter. At 30 fps it fails outright. Use platform input event timestamps. See platform-latency.md §3.1.",
+      "ifFails": [
+        "Switch to input event timestamps if you have not already - this is the cheapest large improvement",
+        "Widen W_perfect to sigma_j / 0.15",
+        "Drop to 2 tiers (2-tier-casual.json), whose 10.5 ms allowance tolerates per-frame polling"
+      ]
+    },
+    "adjacentNoteOverlap": {
+      "rule": "W_miss <= Delta_min / 2",
+      "source": "steering/timing-windows.md §5",
+      "minSameLaneInterval_ms": null,
+      "minSameLaneInterval_source": "Measure from your hardest chart.",
+      "maxW_miss_ms": null,
+      "maxW_miss_formula": "minSameLaneInterval / 2",
+      "impliedMaxSameLaneDensity_notesPerSecond": null,
+      "impliedMaxSameLaneDensity_formula": "1 / (2 * W_miss / 1000)",
+      "passes": null,
+      "note": "With W_miss >= 90, same-lane intervals must be at least 180 ms, capping same-lane density at about 5.6 notes/s. Wide windows and dense charts are in direct tension, and this preset needs wide windows. Multi-lane layouts help: total NPS is the per-lane cap times the lane count. Remember to divide by lane count when comparing NPS figures - see difficulty-tiers.md §1.4."
+    },
+    "topGradeAchievable": {
+      "rule": "If the top grade requires all-Perfect, verify it is achievable on the worst supported device",
+      "source": "steering/timing-windows.md §4.4",
+      "test": "For a hypothetical zero-error player, P(|jitter| <= 35) = 2*Phi(35 / sigma_j) - 1.",
+      "computedCeiling": null,
+      "passes": null,
+      "note": "Mobile device variance means this must be checked against your worst supported device, not a typical one."
+    },
+    "bluetoothConsideration": {
+      "rule": "Bluetooth audio contributes both fixed latency and jitter, and its jitter can change mid-song",
+      "source": "steering/platform-latency.md §4",
+      "separateProfileForBluetooth": null,
+      "warnPlayerOnBluetoothDetected": null,
+      "excludeFromSharedLeaderboard": null,
+      "note": "A player reporting 'it suddenly desynced partway through' may have no bug in your code. If Bluetooth jitter is large enough to fail the fairness rule, same-board comparison with wired players is not fair."
+    }
+  },
+
+  "perDifficultyNarrowing": {
+    "enabled": false,
+    "rationale": "See timing-windows.md §7. On mobile this matters more than elsewhere: the jitter budget at the narrowest tier is already nearly exhausted, so narrowing on higher difficulties enters the unfair region immediately."
+  },
+
+  "otherNoteTypes": {
+    "hold": {
+      "startWindow": "Same as a normal tap",
+      "continuationGrace_ms": null,
+      "continuationGrace_note": "On touch this must also tolerate brief contact loss from finger movement, not just electrical debounce. Measure with real fingers, not a stylus or an emulator.",
+      "releaseWindow_ms": null,
+      "releaseWindow_note": "Looser than the start window. See timing-windows.md §8.1."
+    },
+    "chord": {
+      "judgePerNote": true,
+      "statisticalConsequence": "All-Perfect probability for an n-note chord is p^n. At p = 0.948: a 2-note chord is 89.9%, a 3-note chord is 85.2%.",
+      "implication": "Also verify the device reports simultaneous touches reliably at the positions your chart uses. Multi-touch limits and palm rejection can drop a contact entirely, which is a different failure from a timing miss and should not be attributed to the player. See timing-windows.md §8.2."
+    },
+    "touchSpecific": {
+      "note": "Beyond timing, touch introduces failure modes the other presets do not have. These are not window-width problems and cannot be fixed by widening.",
+      "considerations": [
+        "Hit area size and spacing - a mistap is not a timing error and ideally should not be scored as one",
+        "Multi-touch limits on the target device, verified on real hardware",
+        "Palm rejection and edge rejection dropping legitimate contacts",
+        "Gesture recognition delaying the event while the system decides tap versus swipe - disable it for your view if the platform allows",
+        "Fingers occluding the notes they are about to hit, which is a layout problem rather than a timing one"
+      ]
+    }
+  },
+
+  "checklist": {
+    "_source": "steering/timing-windows.md §9, with touch-specific additions",
+    "items": [
+      { "done": false, "item": "sigma_p measured from touch players specifically, not carried over from keyboard data" },
+      { "done": false, "item": "sigma_j measured per supported device model, n >= 30" },
+      { "done": false, "item": "Input uses platform event timestamps rather than per-frame polling" },
+      { "done": false, "item": "Narrowest tier satisfies sigma_j <= 0.15 * W on the WORST supported device" },
+      { "done": false, "item": "Offset settings UI allows NEGATIVE audioOffset (D > A is common on touch)" },
+      { "done": false, "item": "Bluetooth output detected, with its own profile and a player warning" },
+      { "done": false, "item": "Audio route change detection implemented (headphones disconnecting mid-song)" },
+      { "done": false, "item": "W_miss <= Delta_min / 2, with NPS compared per lane rather than in total" },
+      { "done": false, "item": "Top grade achievable on the worst supported device" },
+      { "done": false, "item": "Multi-touch behavior verified on real hardware at the chart's actual hit positions" },
+      { "done": false, "item": "Measurement repeated under low battery and thermal throttling" }
+    ]
+  }
+}

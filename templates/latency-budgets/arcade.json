@@ -1,0 +1,143 @@
+{
+  "_meta": {
+    "template": "latency-budget-arcade",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.5 (arcade / custom hardware)",
+      "steering/verification-policy.md §2 (separating A / I / D)",
+      "steering/timing-windows.md §3 (tier count), §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on the actual cabinet.",
+    "instructions": "This is the only platform class where you own the whole chain, so it is the only one that can reliably support very narrow windows. The tradeoff is that you are also responsible for verifying the whole chain yourself - no platform vendor has done any of it for you."
+  },
+
+  "platform": "arcade",
+  "label": "Arcade cabinet / custom hardware",
+
+  "structuralNotes": [
+    "You own the entire chain, so you can achieve the lowest latency and smallest jitter of any platform. This is the only environment that can reliably support very narrow judgment windows and more than five judgment tiers.",
+    "The cost is that verification is entirely your responsibility. There is no platform vendor whose defaults you can lean on.",
+    "Because the hardware is fixed, offset can be a factory-calibrated constant rather than a per-player setting. Measure it once per cabinet revision and ship it.",
+    "Per-cabinet variation still exists: component tolerances, speaker aging, panel replacement, controller wear. A cabinet's calibration is not permanent.",
+    "Dedicated controllers (drum kits, dance pads, turntables) have their own sensing and debounce characteristics. Debounce time sets a floor on the hold-continuation grace period - see timing-windows.md §8.1.",
+    "If cabinets are networked for shared rankings, differences between cabinet revisions become a fairness issue in exactly the way cross-platform leaderboards are. Treat each revision as its own platform for that purpose."
+  ],
+
+  "measurement": {
+    "_note": "Measure per cabinet revision, and re-measure after any hardware change to the audio, input, or display path.",
+
+    "deviceCombination": {
+      "cabinetRevision": null,
+      "audioChain": null,
+      "audioChain_note": "Describe the full path: DAC model, amplifier, speaker placement, and distance from the player's ears.",
+      "inputDevice": null,
+      "inputDevice_note": "Sensing method (switch, piezo, optical, load cell) and firmware version.",
+      "displayDevice": null,
+      "displayPanelProcessing": null
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2. Measure at the player's head position, not at the speaker cone - air propagation is part of the chain.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "airPropagationDistance_m": {
+      "value": null,
+      "note": "Sound travels roughly 343 m/s in air at room temperature, so about 2.9 ms per metre. On a large cabinet where the speakers are well away from the player's head, this term is not negligible relative to a narrow Perfect window. It is already included if you measured at head position."
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I. On fixed hardware this becomes a factory constant.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3. This is the number that determines whether your narrow windows are legitimate.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials. On a competitive cabinet the tail matters more than sigma - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful. For a cabinet supporting very narrow windows, collect substantially more - sigma's own sampling error is 1/sqrt(2(n-1))."
+    },
+
+    "configuration": {
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "On custom hardware you can often timestamp at the microcontroller, which is better than any OS-level event timestamp. If you do, record the clock domain and how it is related to the audio clock.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "inputDebounceTime_ms": null,
+      "inputDebounceTime_note": "Sets the floor for the hold-continuation grace period. A grace period shorter than debounce time will read a normal sustained hold as a release. See timing-windows.md §8.1.",
+      "inputPollRate_hz": null
+    }
+  },
+
+  "derived": {
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3"
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1",
+      "note": "Owning the chain means you can push this low, but the buffer is still your audio thread's deadline. Confirm the worst-case audio callback execution time first and keep the buffer at 2-3x that. See §2.2."
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / min(targetFrameRate, inputPollRate)) / sqrt(12)",
+      "source": "platform-latency.md §3.1",
+      "note": "On custom hardware the input poll rate may differ from the frame rate; the slower of the two governs."
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5"
+    },
+    "maxDefensibleTierCount": {
+      "value": null,
+      "note": "The number of judgment tiers should not exceed what the measured jitter can actually discriminate. The narrowest tier must still satisfy the fairness rule. See timing-windows.md §3."
+    }
+  },
+
+  "decisions": {
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen to W_min or reduce tier count. On owned hardware you also have a third option unavailable elsewhere: reduce the jitter itself."
+    },
+    "offsetIsFactoryCalibrated": {
+      "value": null,
+      "note": "Preferred on fixed hardware. Ship the measured constant rather than asking players to calibrate at a cabinet."
+    },
+    "recalibrationSchedule": {
+      "value": null,
+      "note": "Define when a cabinet must be re-measured: after any audio, input, or display component replacement, and periodically for wear. A cabinet running a stale offset is indistinguishable to players from a game with bad judgment."
+    },
+    "networkedRankingAcrossRevisions": {
+      "value": null,
+      "note": "If cabinets of different revisions share a ranking, the window must be derived from the worst revision's sigma_j. Same argument as cross-platform leaderboards. See timing-windows.md §4.6 step 4."
+    },
+    "perDeviceProfileRequired": false,
+    "perDeviceProfileRequired_note": "Not needed per player, since the hardware is fixed. Still needed per cabinet revision.",
+    "calibrationRequired": false,
+    "calibrationRequired_note": "Not required of players, but required of you at manufacture and after servicing."
+  }
+}

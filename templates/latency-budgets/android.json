@@ -1,0 +1,148 @@
+{
+  "_meta": {
+    "template": "latency-budget-android",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.2 (mobile structural facts)",
+      "steering/platform-latency.md §4 (Bluetooth audio)",
+      "steering/verification-policy.md §2 (separating A / I / D)",
+      "steering/verification-policy.md §3 (jitter sampling)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on real hardware.",
+    "instructions": "Fill one copy of this file PER REPRESENTATIVE DEVICE, not one for Android as a whole. Android device variance is larger than the average value itself, so a single 'Android' number will produce a specification that fails. See platform-latency.md §5.2."
+  },
+
+  "platform": "android",
+  "label": "Android",
+
+  "structuralNotes": [
+    "The audio path is structurally longer than desktop: more layers of abstraction and more conservative buffering strategies.",
+    "A low-latency audio path exists but requires specific API usage and buffer configuration to engage, and some devices do not support it at all. Consult the official Android audio documentation for the activation conditions and the device capability query.",
+    "Touch input adds sampling and gesture-recognition latency on top of the input path. If the platform allows disabling gesture recognition for your view, do it.",
+    "Device variance is extreme. This is the single most important fact about this platform: the spread across models exceeds the mean, so 'the average Android latency' is not a usable design input.",
+    "Bluetooth headphones are a common usage scenario here, which compounds the problem. See §4 - Bluetooth contributes both fixed latency and jitter, and the jitter can change mid-song as interference varies.",
+    "Dynamic frequency scaling and battery saver modes raise latency. Measurement scenarios must include a low-battery case."
+  ],
+
+  "measurement": {
+    "_note": "Obtain each of these on real hardware. Record the exact device model and OS version; these values do not transfer between models.",
+
+    "deviceCombination": {
+      "deviceModel": null,
+      "osVersion": null,
+      "audioOutputDevice": null,
+      "audioOutputType": null,
+      "audioOutputType_options": ["builtin-speaker", "wired-headphones", "usb", "bluetooth"],
+      "inputDevice": "touchscreen",
+      "lowLatencyAudioPathEngaged": null
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D. Frequently NEGATIVE on touch devices because D can exceed A - your settings UI must allow negative values. See audio-input-offset.md §2.4.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials. Record the tail - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful."
+    },
+
+    "configuration": {
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "If false, per-frame polling alone contributes (1000/fps)/sqrt(12) of jitter - about 4.81 ms at 60 fps, forcing W >= 32 ms before any hardware jitter is counted. Fix this first. See platform-latency.md §3.1.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "gestureRecognitionDisabled": null,
+      "measuredUnderLowBattery": null,
+      "measuredUnderLowBattery_note": "Battery saver and thermal throttling raise latency. A measurement taken only at full charge on a cool device understates the worst case."
+    }
+  },
+
+  "derived": {
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2, verification-policy.md §2.3"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3, verification-policy.md §2.3"
+    },
+    "singleParameterErrorIfMerged_ms": {
+      "value": null,
+      "formula": "I + D",
+      "source": "audio-input-offset.md §2.4",
+      "note": "On touch devices this term is typically large, because both I and D are large. This is the platform where a single-slider offset design fails most visibly."
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1",
+      "note": "This buffer size is also your audio thread's deadline. Garbage-collected languages make very small buffers risky - a dropout is worse for a rhythm game than 10 ms of extra latency, because latency is calibratable and a dropout destroys that section's judgment outright. See §2.2."
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / targetFrameRate) / sqrt(12)",
+      "source": "platform-latency.md §3.1"
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5"
+    }
+  },
+
+  "decisions": {
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen to W_min, or withhold the top grade on this platform with a stated reason, or reduce judgment tiers. See timing-windows.md §4.6."
+    },
+    "topGradeMathematicallyAchievable": {
+      "value": null,
+      "test": "If the top grade requires all-Perfect, check 2*Phi(W_perfect / jitter_sigma) - 1 for a hypothetical zero-error player. If that is below 1.0, all-Perfect is impossible on this platform - not merely hard.",
+      "source": "timing-windows.md §4.4",
+      "note": "Players will retry indefinitely and blame themselves for something that is a specification defect."
+    },
+    "includeInSharedLeaderboard": {
+      "value": null,
+      "note": "If shared with desktop, the window must be derived from this platform's sigma_j, not desktop's. See timing-windows.md §4.6 step 4."
+    },
+    "bluetoothHandling": {
+      "warnPlayerOnBluetoothDetected": null,
+      "separateProfileForBluetooth": null,
+      "excludeBluetoothFromSharedLeaderboard": null,
+      "note": "Bluetooth latency is not constant and can change during a session. A player reporting 'it suddenly went out of sync mid-song' may have no bug in your code at all. See platform-latency.md §4."
+    },
+    "perDeviceProfileRequired": true,
+    "calibrationRequired": true,
+    "detectAudioRouteChange": {
+      "required": true,
+      "note": "Bluetooth headphones running out of battery mid-song and falling back to the phone speaker is a scenario players will absolutely hit. See audio-input-offset.md §5.2."
+    }
+  }
+}

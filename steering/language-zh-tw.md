@@ -4,6 +4,10 @@ inclusion: auto
 
 # 語言慣例（繁體中文／台灣）
 
+<!-- File Purpose / 本檔案用途: Language and terminology conventions - Traditional Chinese (Taiwan) usage, which rhythm-game terms stay in English, unit and formula presentation, confidence-level phrasing. / 語言慣例，涵蓋台灣技術用語、保留原文的專有名詞、時間單位與數值寫法、公式呈現、錯誤訊息引用、信心等級措辭、排版。 -->
+
+> **English summary**: Applies whenever text is produced. **This Power responds in whichever language the developer writes in** — this file governs the conventions when that language is Chinese, and its unit, formula, and confidence-level rules apply regardless of language. Contents: (1) language selection and the Traditional Chinese default when no preference is detectable; (2) Taiwan-specific technical vocabulary; (3) which terms **stay in English** — including `note`, `offset`, `beat`, `BPM`, `jack`, `chord`, and all API names, parameter names, and enum values, which are quoted verbatim and never translated — plus which terms get a Chinese gloss on first use and English thereafter; (4) **time unit and numeric conventions**: how to write milliseconds, how to express signed values and ranges (`±20 ms` rather than ambiguous forms), and percentage versus percentage-point usage — a distinction that matters throughout this Power because hit-rate changes are stated in percentage points; (5) formula presentation, so derivations stay checkable by the reader; (6) how to quote error messages and identifiers; (7) **phrasing for the three confidence levels** `HIGH` / `MEDIUM` / `UNVERIFIED`, so the distinction survives translation and does not soften into vagueness; (8) typographic conventions.
+
 本指引規範本 Power 產出文字時的用語與呈現方式。目的是讓輸出與呼叫端專案（`kiro-multi-agent-game-studio`）及其他 Power 的文件風格一致，避免同一份設計文件裡出現兩種術語系統。
 
 ---

@@ -1,0 +1,151 @@
+{
+  "_meta": {
+    "template": "latency-budget-browser",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.4 (browser structural facts)",
+      "steering/platform-latency.md §6 (platform-reported latency values)",
+      "steering/rhythm-general.md §3.3 (re-anchoring triggers)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on real hardware and a real browser.",
+    "instructions": "Fill one copy per browser engine you support. Behavior varies between browsers and between versions of the same browser by roughly the same magnitude as mobile device variance."
+  },
+
+  "platform": "browser",
+  "label": "Browser / WebGL / Web Audio",
+
+  "structuralNotes": [
+    "There is an additional browser audio implementation layer on top of the OS audio stack.",
+    "The Web Audio API exposes latency-reporting properties. Confirm the property names and their availability against the current specification - and treat the values as an initial estimate only, per §6. Reported values typically cover application and OS buffering but not Bluetooth transport, external device DSP, or TV audio processing.",
+    "Background tab throttling affects timing. You must pause and re-anchor on focus loss - see rhythm-general.md §3.3. A game that keeps advancing its timeline while throttled will resume badly out of sync.",
+    "Browser and version behavior differ, with variance approaching mobile magnitude. Do not treat 'the browser' as one platform.",
+    "Audio context may require a user gesture before it can start. That affects when you can begin calibration, not the latency itself, but it does affect your flow design.",
+    "The underlying OS and hardware still matter, so a browser measurement is really a measurement of browser plus OS plus device."
+  ],
+
+  "measurement": {
+    "_note": "Record the browser engine and version alongside the OS and device. All three are part of the measurement.",
+
+    "deviceCombination": {
+      "browserEngine": null,
+      "browserVersion": null,
+      "operatingSystem": null,
+      "deviceClass": null,
+      "deviceClass_options": ["desktop", "laptop", "tablet", "phone"],
+      "audioOutputType": null,
+      "audioOutputType_options": ["builtin-speaker", "wired-headphones", "usb", "bluetooth", "hdmi"],
+      "inputDevice": null
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "reportedLatency_ms": {
+      "value": null,
+      "method": "Read from the Web Audio API's latency properties. Confirm names against the current specification.",
+      "confidence": "UNVERIFIED, and systematically UNDERESTIMATES in Bluetooth or external-device scenarios",
+      "note": "Useful as a calibration starting point to reduce how far the player has to adjust. Never use as a final value. See platform-latency.md §6."
+    },
+    "reportedVsMeasuredDelta_ms": {
+      "value": null,
+      "formula": "A - reportedLatency",
+      "note": "Worth recording per device class as a compensation constant. See platform-latency.md §6 and verification-policy.md §2."
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D. May be negative; the settings UI must allow negative values.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials. Record the tail - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful."
+    },
+
+    "configuration": {
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "Browser input events generally carry timestamps. Using them instead of the animation frame's time removes the (1000/fps)/sqrt(12) polling jitter term entirely. This is the cheapest large improvement available on this platform. See platform-latency.md §3.1.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "pausesAndReanchorsOnFocusLoss": null,
+      "pausesAndReanchorsOnFocusLoss_note": "Required. Background tab throttling will otherwise desync the timeline. See rhythm-general.md §3.3.",
+      "garbageCollectionObserved": null
+    }
+  },
+
+  "derived": {
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3"
+    },
+    "singleParameterErrorIfMerged_ms": {
+      "value": null,
+      "formula": "I + D",
+      "source": "audio-input-offset.md §2.4"
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1",
+      "note": "Garbage collection pauses make very small buffers risky in a managed runtime. A dropout is worse than extra latency, because latency is calibratable and a dropout destroys that section's judgment. See §2.2."
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / targetFrameRate) / sqrt(12)",
+      "source": "platform-latency.md §3.1"
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5"
+    }
+  },
+
+  "decisions": {
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen to W_min, or withhold the top grade with a stated reason, or reduce judgment tiers. See timing-windows.md §4.6."
+    },
+    "includeInSharedLeaderboard": {
+      "value": null,
+      "note": "Browser jitter is typically worse than native on the same hardware. If you share a leaderboard between a native build and a web build, the window must come from the web measurement."
+    },
+    "useReportedLatencyAsCalibrationDefault": {
+      "value": null,
+      "note": "Recommended - it reduces how far the player has to adjust. Must still be followed by real calibration. See platform-latency.md §6."
+    },
+    "perDeviceProfileRequired": true,
+    "perDeviceProfileRequired_note": "Keyed on browser plus audio output. Note that persistent storage in a browser can be cleared by the user, so a lost profile must degrade gracefully to a re-calibration prompt.",
+    "calibrationRequired": true,
+    "detectAudioRouteChange": {
+      "required": true,
+      "note": "See audio-input-offset.md §5.2. Device change detection availability varies by browser; verify against current documentation."
+    }
+  }
+}

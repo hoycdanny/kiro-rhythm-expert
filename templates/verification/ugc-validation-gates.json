@@ -1,0 +1,186 @@
+{
+  "_meta": {
+    "template": "ugc-validation-gates",
+    "implements": "steering/beatmap-authoring.md §5 (UGC validation gates)",
+    "relatedSteering": [
+      "steering/timing-windows.md §5 (adjacent-note overlap)",
+      "steering/timing-windows.md §8.1 (hold release window)",
+      "steering/difficulty-tiers.md §4 (physiological floor)",
+      "steering/difficulty-tiers.md §5 (tier bands and monotonicity)",
+      "steering/beatmap-authoring.md §3.2 (tempo map legality)",
+      "steering/verification-policy.md §5 (end-of-song sync)"
+    ],
+    "confidence": "HIGH. Every gate is DERIVED from a constraint stated elsewhere in the steering, not chosen by taste. The tolerance values are configurable and depend on your judgment windows.",
+    "principle": "Without automated validation, UGC will produce charts that are physically impossible to play or that do not match the audio length. Gate 1 in particular is not a matter of taste - violating it makes judgment behavior undefined."
+  },
+
+  "configuration": {
+    "_note": "These come from your own design decisions and must be filled in before the gates can run.",
+    "W_miss_ms": null,
+    "W_miss_source": "Your outermost judgment window. See templates/timing-windows/.",
+    "releaseWindow_ms": null,
+    "releaseWindow_source": "Your hold release window. See timing-windows.md §8.1.",
+    "physiologicalFloorMs": null,
+    "physiologicalFloorSource": "MEASURED on your actual input device - see difficulty-tiers.md §4. Do NOT use a literature value.",
+    "availableInputCount": null,
+    "availableInputCount_note": "Simultaneous inputs the player can physically produce. Must account for fingers already occupied by an in-progress hold.",
+    "endOfSongToleranceMs": 30,
+    "tierBands": "Reference templates/difficulty-tiers/tier-ladder.json"
+  },
+
+  "gates": [
+    {
+      "gate": 1,
+      "name": "Same-lane interval vs judgment window",
+      "check": "For every pair of consecutive notes in the same lane: interval >= 2 * W_miss",
+      "basis": "steering/timing-windows.md §5",
+      "onFail": "reject",
+      "rationale": "If the outermost windows of two consecutive same-lane notes overlap, an input landing in the overlap has no unambiguous owner. This is NOT a taste question - the judgment behavior is undefined.",
+      "priority": "This is the gate most often omitted and the one most necessary.",
+      "_note": "If you instead assign inputs to the nearest unjudged note, you avoid the ambiguity but gain a cascade failure: a very late input consumes the next note, and every subsequent input shifts by one. That needs its own cap, which lands you back at a similar constraint. See timing-windows.md §5.1."
+    },
+    {
+      "gate": 2,
+      "name": "Same-lane interval vs physiological floor",
+      "check": "For every pair of consecutive notes in the same lane: interval >= physiologicalFloorMs",
+      "basis": "steering/difficulty-tiers.md §4",
+      "onFail": "warn",
+      "rationale": "Below the single-finger repetition limit, difficulty stops being 'fast' and becomes 'most players cannot do this'. Warning rather than rejection, because the limit varies by individual and by input configuration - a keyboard player can alternate fingers where a touch player at the same position cannot.",
+      "touchNote": "Repeated taps at one touch position have a lower ceiling than keys. If your game is touch-only, this floor is higher than a keyboard measurement would suggest."
+    },
+    {
+      "gate": 3,
+      "name": "Simultaneous note count vs available inputs",
+      "check": "At every onset time, simultaneous notes + inputs occupied by in-progress holds <= availableInputCount",
+      "basis": "Hardware limit",
+      "onFail": "reject",
+      "rationale": "Otherwise the chart requires more inputs than the player has.",
+      "criticalDetail": "In-progress holds MUST be counted as occupied. Omitting that produces charts needing three fingers within a two-finger reach. See beatmap-authoring.md §6.3."
+    },
+    {
+      "gate": 4,
+      "name": "Chart fits within the audio",
+      "check": "Last note time <= audioDurationSeconds AND every hold end time <= audioDurationSeconds",
+      "basis": "Decoded audio length; steering/verification-policy.md §5.3",
+      "onFail": "reject",
+      "rationale": "A note after the audio ends can never be judged against anything."
+    },
+    {
+      "gate": 5,
+      "name": "Tempo map legality",
+      "check": [
+        "Segments strictly increasing by beat, with no overlaps and no gaps",
+        "First segment beat <= first note beat",
+        "Every bpm > 0",
+        "Last segment extends to the end of the chart"
+      ],
+      "basis": "steering/beatmap-authoring.md §3.2",
+      "onFail": "reject",
+      "rationale": "bpm <= 0 deserves special attention: it does not fail immediately, it produces NaN or infinite note times whose symptoms appear far from the cause."
+    },
+    {
+      "gate": 6,
+      "name": "Same-lane time ordering",
+      "check": "Within each lane, note times strictly increasing with no duplicates",
+      "basis": "Data integrity",
+      "onFail": "reject",
+      "rationale": "Two notes at the same time in the same lane cannot both be hit."
+    },
+    {
+      "gate": 7,
+      "name": "Hold validity",
+      "check": "For every hold: end > start AND duration > releaseWindow_ms",
+      "basis": "steering/timing-windows.md §8.1",
+      "onFail": "reject",
+      "rationale": "A hold shorter than its own release window cannot be judged coherently - the start and release windows would overlap."
+    },
+    {
+      "gate": 8,
+      "name": "No negative note times",
+      "check": "Every note's converted time >= 0 relative to the audio start",
+      "basis": "Audio start boundary",
+      "onFail": "reject",
+      "rationale": "Usually indicates a songOffset error or a first tempo segment starting after the first note."
+    },
+    {
+      "gate": 9,
+      "name": "Declared tier vs computed metrics",
+      "check": "avgNPS, peakNPS(1s), minIOI_lane, jackRatio, chordDensity all fall inside the declared tier's bands",
+      "basis": "steering/difficulty-tiers.md §5",
+      "onFail": "warn",
+      "additionalAction": "Suggest the tier the metrics actually match",
+      "rationale": "Deliberately a warning rather than a rejection. A mislabeled difficulty is a content problem, not a data error, and hard rejection would stop authors uploading experimental charts.",
+      "_note": "Expect legitimate warnings here from charts whose density is concentrated - a chart that is sparse throughout and dense only in a finale will have a low average NPS and a high peak NPS. See difficulty-tiers.md §3.1."
+    },
+    {
+      "gate": 10,
+      "name": "End-of-song sync",
+      "check": "Run the sync check in beatmap-sync-check.json; regression slope within tolerance and last-note deviation within endOfSongToleranceMs",
+      "basis": "steering/verification-policy.md §5",
+      "onFail": "warn",
+      "additionalAction": "Report the regression slope and the BPM correction it implies",
+      "rationale": "A failure here almost always means the BPM is wrong. Warning rather than rejection because onset detection can produce false results on some material - but surface the suggested BPM correction, since it is usually right and is a one-number fix.",
+      "criticalNote": "This gate MUST use the last note. Checking the opening passes charts that are unplayable by their final chorus."
+    }
+  ],
+
+  "crossDifficultyGates": {
+    "_source": "steering/difficulty-tiers.md §5.4",
+    "_note": "These apply across the difficulties of one song, so they run after all per-difficulty gates.",
+    "required": true,
+    "checks": [
+      {
+        "name": "Monotonic average NPS",
+        "check": "For difficulties i < j: avgNPS(i) <= avgNPS(j)",
+        "onFail": "warn"
+      },
+      {
+        "name": "Monotonic peak NPS",
+        "check": "For difficulties i < j: peakNPS(i) <= peakNPS(j)",
+        "onFail": "warn"
+      },
+      {
+        "name": "Monotonic min IOI",
+        "check": "For difficulties i < j: minIOILane(i) >= minIOILane(j)",
+        "onFail": "warn"
+      }
+    ],
+    "rationale": "This sounds too obvious to need checking, but UGC charts violate it regularly - an author finishes Hard, then later adds an Insane that is actually sparser. Free to catch automatically."
+  },
+
+  "reportFormat": {
+    "_note": "What to return to the chart author. Vague rejections produce repeat submissions of the same problem.",
+    "requirements": [
+      "State which gate failed, by number and name",
+      "Give the offending location (beat, lane, and converted time)",
+      "State the actual value and the required threshold",
+      "For gate 10, include the suggested BPM correction",
+      "For gate 9, include the suggested tier",
+      "Distinguish reject from warn clearly, so authors know what blocks publication"
+    ],
+    "exampleRejection": "Gate 1 failed: lane 2 has notes at beats 40.0 and 40.25 (times 20.129 s and 20.246 s), an interval of 117 ms. With W_miss = 70 ms, the minimum same-lane interval is 140 ms. These two notes' judgment windows overlap, so an input between them cannot be attributed unambiguously."
+  },
+
+  "gateImplementationOrder": {
+    "_note": "Cheapest and most fundamental first. Later gates assume earlier ones passed.",
+    "order": [
+      "Gate 5 (tempo map legality) - everything downstream needs valid time conversion",
+      "Gate 8 (no negative times) - also a conversion sanity check",
+      "Gate 6 (ordering) - data integrity",
+      "Gate 4 (fits in audio)",
+      "Gate 7 (hold validity)",
+      "Gate 1 (window overlap) - the critical correctness gate",
+      "Gate 3 (input count)",
+      "Gate 2 (physiological floor)",
+      "Gate 9 (tier match) - needs computed metrics",
+      "Gate 10 (end-of-song sync) - most expensive, needs onset detection",
+      "Cross-difficulty gates - need all difficulties processed"
+    ]
+  },
+
+  "regressionTestRequirement": {
+    "_source": "steering/verification-policy.md §7",
+    "requirement": "Keep one chart per gate that SHOULD be rejected, as a fixture.",
+    "rationale": "Without negative fixtures, a refactor can silently disable a gate and nothing will notice until bad charts are already published."
+  }
+}

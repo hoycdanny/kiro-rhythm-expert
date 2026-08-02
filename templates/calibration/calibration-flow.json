@@ -1,0 +1,206 @@
+{
+  "_meta": {
+    "template": "calibration-flow",
+    "implements": "steering/audio-input-offset.md §3 (two-stage calibration flow) and §4 (statistical treatment)",
+    "relatedSteering": [
+      "steering/audio-input-offset.md §2.5 (the two-parameter model)",
+      "steering/audio-input-offset.md §2.6 (sign conventions and sanity checks)",
+      "steering/audio-input-offset.md §3.2 (beat interval and the aliasing trap)",
+      "steering/audio-input-offset.md §4.1 (median, not mean)",
+      "steering/audio-input-offset.md §4.4 (sample size derivation)",
+      "steering/verification-policy.md §6 (validating the calibration flow itself)"
+    ],
+    "confidence": "The algebra and statistics are HIGH (self-verifiable). The assumed maximum device latency used to pick the beat interval is UNVERIFIED and must come from your own measurement.",
+    "coreIdea": "Both stages have the player TAP. Neither stage asks the player to judge whether a flash and a click look simultaneous. Human audio-visual simultaneity judgment is biased and has a wide tolerance, so a slider-until-it-looks-right flow lets the player stop anywhere in a broad band. Tapping in both modes and subtracting the residuals cancels the player's own motor delay algebraically."
+  },
+
+  "derivation": {
+    "_source": "steering/audio-input-offset.md §3.1",
+    "modeA": {
+      "name": "Audio only",
+      "description": "Metronome is audible. No visual beat cue at all.",
+      "residual": "r_A = songTime at input event - nearest beat = A + I",
+      "yields": "judgeOffset directly, with no conversion"
+    },
+    "modeV": {
+      "name": "Visual only",
+      "description": "Visual metronome, audio muted.",
+      "residual": "r_V = D + I",
+      "yields": "nothing on its own; used only in the subtraction"
+    },
+    "subtraction": {
+      "formula": "r_A - r_V = (A + I) - (D + I) = A - D = audioOffset",
+      "note": "The player's own motor delay I appears in both residuals and cancels. That cancellation is the whole reason for this design."
+    },
+    "confidence": "HIGH - pure algebra"
+  },
+
+  "parameters": {
+    "beatIntervalMs": {
+      "value": 1000,
+      "rule": "beatInterval >= 2 * expectedMaxLatency",
+      "source": "steering/audio-input-offset.md §3.2",
+      "rationale": "Residuals are computed by assigning each tap to the NEAREST beat. If latency exceeds half the beat interval, taps get assigned to the following beat and the measured residual flips sign. The failure mode is nasty: the result looks like a plausible small negative number and triggers no warning at all.",
+      "workedFailure": "At a 500 ms beat interval (120 BPM) with a true latency of 300 ms: 300 > 250, so taps are assigned to the next beat and the residual reads as -200 ms. The calibration is completely wrong and looks fine.",
+      "sizing": "1000 ms handles latency up to +/-500 ms unambiguously. Confirm against your own measured worst case - Bluetooth is the usual reason this needs to be large. The 300 ms figure above is UNVERIFIED and used only to illustrate the arithmetic.",
+      "equivalentBPM": 60
+    },
+    "totalBeats": {
+      "value": 20,
+      "note": "20 beats at 1000 ms is about 20 seconds per stage, so roughly 40 seconds for both. Long enough to be accurate, short enough that players finish it."
+    },
+    "discardFirstBeats": {
+      "value": 4,
+      "rationale": "Players are still locking onto the beat for the first few taps, and those residuals are both larger and biased in one direction. Including them contaminates the estimate.",
+      "source": "steering/audio-input-offset.md §3.3"
+    },
+    "usableSamples": {
+      "value": 16,
+      "formula": "totalBeats - discardFirstBeats"
+    },
+    "alternativeDesign": {
+      "name": "Isolated taps with long gaps",
+      "description": "Accept exactly one tap per long interval, removing assignment ambiguity entirely rather than merely making it unlikely.",
+      "tradeoff": "More robust, but takes longer.",
+      "source": "steering/audio-input-offset.md §3.2"
+    }
+  },
+
+  "visualMetronomeRequirements": {
+    "_source": "steering/audio-input-offset.md §3.1 (known limitation)",
+    "knownLimitation": "Anticipation (entrainment) to an auditory pulse is generally stronger than to a visual one, so r_V can carry extra bias and audioOffset ends up less reliable than judgeOffset. Confidence MEDIUM.",
+    "mitigations": [
+      {
+        "requirement": "Use a CONTINUOUSLY MOVING marker that crosses a line, not an instantaneous flash",
+        "rationale": "Continuous motion can be anticipated. A discrete flash can only be reacted to, which inflates and biases r_V."
+      },
+      {
+        "requirement": "Use the same slow interval as mode A",
+        "rationale": "Keeps the aliasing margin and gives the player time to entrain."
+      },
+      {
+        "requirement": "Allow manual adjustment of audioOffset after the automatic result",
+        "rationale": "This parameter is more forgiving than judgeOffset because judgment does not depend on it."
+      }
+    ],
+    "ifOnlyOneStagePossible": {
+      "doThis": "Mode A",
+      "rationale": "Getting judgment wrong stops the player hitting notes at all. Visuals being slightly off is still playable.",
+      "consequence": "audioOffset then has to be estimated from the platform's reported output latency, which is an approximation. Say so in the UI and keep a manual adjustment. See steering/platform-latency.md §6."
+    }
+  },
+
+  "statistics": {
+    "_source": "steering/audio-input-offset.md §4",
+    "estimator": {
+      "use": "median",
+      "doNotUse": "mean",
+      "rationale": "Calibration data ALWAYS contains outliers: missed beats, distraction, slips, double taps. An outlier can be as large as half the beat interval.",
+      "workedExample": "With a 1000 ms beat interval, one outlier can be off by 500 ms. With n = 16 and one such outlier, the mean shifts by 500 / 16 = 31.3 ms while the median shifts by 0. And 31.3 ms exceeds most Perfect windows - so a single missed beat is enough to ruin a mean-based calibration, and the player will never notice because the result still looks like a reasonable number.",
+      "breakdownPoint": "The median's breakdown point is 50%: as long as fewer than half the samples are outliers, the estimate cannot be dragged arbitrarily. Standard robust statistics result, confidence HIGH."
+    },
+    "dispersion": {
+      "use": "MAD",
+      "formula": "MAD = median(|r_i - median(r)|); sigma_hat = 1.4826 * MAD",
+      "constantNote": "1.4826 makes sigma_hat agree with the standard deviation under a normal distribution. Standard robust statistics result.",
+      "rationale": "The sample standard deviation is itself inflated badly by outliers - one 500 ms outlier makes it meaningless."
+    },
+    "rawResidualsOnly": {
+      "requirement": "Collect residuals for ALL taps. Do not apply judgment windows during calibration.",
+      "rationale": "Recording only taps that registered as hits truncates the distribution at the window boundary and pulls the median toward window centre. The result is biased toward zero, and the bias gets worse as the window narrows.",
+      "source": "steering/audio-input-offset.md §4.2"
+    },
+    "sampleSize": {
+      "standardError": "SE_median = 1.2533 * sigma / sqrt(n)",
+      "requiredN": "n = (1.2533 * sigma_hat / SE_target)^2",
+      "SE_target": "W_perfect / 5",
+      "rationale": "Calibration error should be well inside the Perfect window. One fifth is a reasonable margin.",
+      "workedTable": {
+        "_assumes": "W_perfect = 20 ms, so SE_target = 4 ms",
+        "sigma_hat_10ms": { "requiredN": 10, "verdict": "16 samples is comfortably enough" },
+        "sigma_hat_20ms": { "requiredN": 40, "verdict": "extend the calibration or ask the player to redo it" },
+        "sigma_hat_30ms": { "requiredN": 89, "verdict": "impractical - declare this attempt unusable" }
+      },
+      "adaptiveAlgorithm": [
+        "Collect the initial 16 usable samples",
+        "Compute median and sigma_hat via MAD",
+        "n_required = (1.2533 * sigma_hat / (W_perfect / 5))^2",
+        "if n_required <= 16: done",
+        "else if n_required <= 40: keep collecting",
+        "else: tell the player their tapping was not consistent enough and suggest retrying, with likely reasons"
+      ],
+      "whyAdaptive": "This scales automatically with your judgment window. A game with wide windows does not need as precise a calibration, and a hardcoded threshold cannot express that.",
+      "confidence": "HIGH - standard statistical results"
+    }
+  },
+
+  "uiRequirements": {
+    "_source": "steering/audio-input-offset.md §3.4",
+    "mustReport": [
+      {
+        "display": "Calibrated value",
+        "from": "median",
+        "meaning": "Your latency is about X ms"
+      },
+      {
+        "display": "Consistency",
+        "from": "sigma_hat via MAD",
+        "meaning": "How steady your tapping was. A large sigma_hat means this calibration should not be trusted."
+      },
+      {
+        "display": "Retry recommendation",
+        "from": "the adaptive sample-size test",
+        "meaning": "An explicit 'we suggest calibrating again' rather than leaving the player to guess"
+      }
+    ],
+    "consequenceOfNotReporting": "A player who taps randomly still gets a plausible-looking number, then plays the entire game with a wrong offset and concludes the game's judgment is broken.",
+    "offsetRange": {
+      "allowNegative": true,
+      "critical": true,
+      "rationale": "audioOffset = A - D is negative whenever display latency exceeds audio latency, which is common on touch devices, on TVs with game mode off, and when streaming. Clamping the range to non-negative makes those device combinations PERMANENTLY uncalibratable - a one-line structural defect that only appears on specific hardware.",
+      "source": "steering/audio-input-offset.md §2.4"
+    },
+    "manualAdjustment": {
+      "provide": true,
+      "stepMs": 1,
+      "showEffectLive": true,
+      "rationale": "Automatic calibration gives the starting point; manual finishes it. Some players have a personal timing bias they would rather correct themselves, some want to adjust per genre, and automatic calibration can fail outright in a noisy environment.",
+      "source": "steering/audio-input-offset.md §5.4"
+    }
+  },
+
+  "signConventions": {
+    "_source": "steering/audio-input-offset.md §2.6",
+    "definition": "Offset positive = what the player experiences happens LATER than what the program nominally intends. All latencies are positive.",
+    "application": "Corrections are always subtraction: t_visual = songTime_now - audioOffset; t_judge = songTime_at_input - judgeOffset",
+    "warning": "Inverted signs are the number one bug in this area, and the symptom is 'it got worse after I adjusted it', which is easy to misdiagnose as something else.",
+    "assertions": [
+      {
+        "test": "Increase audioOffset",
+        "expect": "Notes on screen should arrive at the judgment line LATER"
+      },
+      {
+        "test": "Increase judgeOffset",
+        "expect": "The same physical key timing should be judged EARLIER (shifted toward early)"
+      }
+    ],
+    "ifAssertionsFail": "A sign is wrong. Do NOT tune by feel until it seems right - that usually means both signs are wrong and cancelling, which will break on a different device.",
+    "recommendation": "Wire both assertions into a developer menu so a regression is caught immediately."
+  },
+
+  "postCalibration": {
+    "storeAs": "See device-profile.md in this directory",
+    "profileKey": "(audio output device identifier, input device identifier)",
+    "rationale": "A depends on the audio output device, I on the input device, D on the display. They combine freely, so a single global offset cannot serve them.",
+    "source": "steering/audio-input-offset.md §5.1",
+    "validateFlow": {
+      "note": "The calibration flow itself needs validating - a flow that returns confident wrong answers is worse than none. See steering/verification-policy.md §6.",
+      "checks": [
+        "Inject a known synthetic latency and confirm the flow recovers it",
+        "Inject deliberate outliers and confirm the median result barely moves",
+        "Run with random tapping and confirm the flow reports low consistency and recommends a retry",
+        "Run on a device where D > A and confirm a negative audioOffset is both produced and storable"
+      ]
+    }
+  }
+}

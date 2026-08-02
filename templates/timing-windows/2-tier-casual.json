@@ -1,0 +1,120 @@
+{
+  "_meta": {
+    "template": "timing-windows-2-tier-casual",
+    "implements": "steering/timing-windows.md §3 (tier count) with §2 derivation",
+    "relatedSteering": [
+      "steering/timing-windows.md §2 (deriving width from target hit rate)",
+      "steering/timing-windows.md §3 (tier count tradeoffs)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W fairness rule)",
+      "steering/timing-windows.md §5 (adjacent-note overlap limit)"
+    ],
+    "confidence": "Derivation HIGH (standard normal quantiles). All sigma_p inputs UNVERIFIED - replace with your measured audience distribution.",
+    "warning": "Do not ship these numbers as-is."
+  },
+
+  "presetName": "2-tier casual (Hit / Miss)",
+  "targetAudience": "Casual players, first-time players, or games where rhythm is a secondary mechanic",
+  "recommendedFor": [
+    "Touch input on high-variance hardware",
+    "Games where the rhythm layer supports another genre rather than being the main challenge",
+    "Any platform whose measured jitter cannot support a narrower tier"
+  ],
+  "knownCost": "Cannot distinguish skill levels. A leaderboard can only rank by combo or completion, not by timing accuracy. See timing-windows.md §3.",
+
+  "derivation": {
+    "formula": "W = z * sigma_p",
+    "formulaSource": "P(|error| <= W) = 2*Phi(W / sigma_p) - 1, inverted. steering/timing-windows.md §2.1",
+    "assumedPlayerPrecision_sigma_p_ms": {
+      "average": 20,
+      "casual": 35,
+      "firstTime": 50,
+      "confidence": "UNVERIFIED",
+      "note": "The firstTime value is an extrapolation beyond the reference range in timing-windows.md §2.2 and is correspondingly less reliable. Measure your own audience."
+    },
+    "steps": [
+      "W_hit: target ~95% for casual (sigma_p = 35). z = 1.96. W = 1.96 * 35 = 68.6, rounded up to 70.",
+      "W_miss: chosen to keep first-time players inside the outer window while respecting the overlap limit. See constraints."
+    ],
+    "designIntent": "The point of a 2-tier structure is that nearly everyone succeeds. If your hit rate for the weakest segment is below about 90%, the preset is not doing its job."
+  },
+
+  "windows_ms": {
+    "_note": "Symmetric windows. Values are the half-width.",
+    "hit": 70,
+    "miss": 120,
+    "miss_note": "120 implies a minimum same-lane interval of 240 ms, capping same-lane density at about 4.2 notes/s. Verify against your charts - see constraints."
+  },
+
+  "symmetry": {
+    "symmetric": true,
+    "rationale": "Symmetric by default. With only two tiers there is little to gain from asymmetry, and it would still interfere with calibration. See timing-windows.md §6."
+  },
+
+  "hitRateMatrix": {
+    "_note": "P = 2*Phi(W / sigma_p) - 1, using the assumed sigma_p above.",
+    "_columns": ["hit (±70)", "within miss window (±120)"],
+    "average_sigma20": ["100.0%", "~100%"],
+    "casual_sigma35": ["95.4%", "99.9%"],
+    "firstTime_sigma50": ["83.8%", "98.4%"],
+    "readings": [
+      "First-time players hit 83.8%. If that feels too punishing for your audience, widen W_hit - but check the overlap constraint first, since W_hit cannot exceed W_miss.",
+      "Average players are at 100%, meaning the structure provides no feedback signal for them at all. That is the intended tradeoff of a 2-tier design, not a defect - but if your audience is mostly average-or-better, you want 3 tiers instead."
+    ]
+  },
+
+  "constraints": {
+    "fairness": {
+      "rule": "sigma_j <= 0.15 * W_narrowest",
+      "source": "steering/timing-windows.md §4.5",
+      "W_narrowest_ms": 70,
+      "requiredMaxJitterSigma_ms": 10.5,
+      "platformJitterSigma_ms": null,
+      "platformJitterSigma_source": "Fill from your latency budget - templates/latency-budgets/. Must be MEASURED.",
+      "passes": null,
+      "note": "A 10.5 ms allowance is generous, which is exactly why this preset suits high-jitter platforms. For reference, per-frame input polling at 30 fps contributes sigma_j = 9.62 ms all by itself and would still pass here - though it would fail every narrower preset. See platform-latency.md §3.1."
+    },
+    "adjacentNoteOverlap": {
+      "rule": "W_miss <= Delta_min / 2",
+      "source": "steering/timing-windows.md §5",
+      "assumedW_miss_ms": 120,
+      "impliedMinSameLaneInterval_ms": 240,
+      "impliedMaxSameLaneDensity_notesPerSecond": 4.17,
+      "actualMinSameLaneInterval_ms": null,
+      "actualMinSameLaneInterval_source": "Measure from your hardest chart.",
+      "passes": null,
+      "ifFails": "Wide outer windows and dense charts are directly in tension. For a casual game the right resolution is almost always to reduce density rather than narrow the window, since the whole point of this preset is forgiveness."
+    },
+    "topGradeAchievable": {
+      "rule": "Verify any all-Hit requirement is achievable on the worst supported platform",
+      "source": "steering/timing-windows.md §4.4",
+      "computedCeiling": null,
+      "passes": null,
+      "note": "With a 70 ms window this is rarely a problem, but check rather than assume."
+    }
+  },
+
+  "perDifficultyNarrowing": {
+    "enabled": false,
+    "rationale": "See timing-windows.md §7. Express difficulty through the chart. This matters more in a 2-tier design, because narrowing the only meaningful window changes the game's basic feel rather than adding nuance."
+  },
+
+  "otherNoteTypes": {
+    "hold": {
+      "startWindow": "Same as a normal tap",
+      "continuationGrace_ms": null,
+      "continuationGrace_note": "Must exceed the input device's debounce time. Measure it.",
+      "releaseWindow_ms": null,
+      "releaseWindow_note": "Looser than the start window. Release has no audio onset to align against, so player error is inherently larger. See timing-windows.md §8.1."
+    },
+    "chord": {
+      "judgePerNote": true,
+      "statisticalConsequence": "All-Hit probability for an n-note chord is p^n. With p already near 1.0 in this preset, the chord penalty is small - one of the genuine advantages of a wide-window design.",
+      "note": "See timing-windows.md §8.2."
+    }
+  },
+
+  "upgradePath": {
+    "note": "If you later want skill discrimination, move to 3-tier-standard.json rather than narrowing this preset's windows. Adding a tier inside the existing outer window preserves the forgiving feel while creating a discrimination boundary. Narrowing the existing window instead changes what the game asks of the player.",
+    "prerequisite": "The new narrowest tier must satisfy the fairness rule with your measured sigma_j, which a high-jitter platform may not allow."
+  }
+}

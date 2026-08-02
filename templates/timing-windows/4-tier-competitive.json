@@ -1,0 +1,162 @@
+{
+  "_meta": {
+    "template": "timing-windows-4-tier-competitive",
+    "implements": "steering/timing-windows.md §3 (tier count) with §2 derivation",
+    "relatedSteering": [
+      "steering/timing-windows.md §2 (deriving width from target hit rate)",
+      "steering/timing-windows.md §3 (tier count tradeoffs)",
+      "steering/timing-windows.md §4 (jitter, the core section)",
+      "steering/timing-windows.md §5 (adjacent-note overlap limit)",
+      "steering/scoring-and-combo.md §3 (judgment weights and discrimination)"
+    ],
+    "confidence": "Derivation HIGH (standard normal quantiles). All sigma_p inputs UNVERIFIED - replace with your measured audience distribution.",
+    "warning": "This preset requires sigma_j <= 1.95 ms. That is a demanding requirement that most consumer hardware does not meet. Verify your measured jitter BEFORE adopting this structure - if it fails, the narrowest tier is measuring your hardware rather than your players."
+  },
+
+  "presetName": "4-tier competitive (Marvelous / Perfect / Great / Good)",
+  "targetAudience": "Skilled players with a competitive leaderboard",
+  "recommendedFor": [
+    "Arcade cabinets and custom hardware, where you own the whole latency chain",
+    "Desktop with wired audio and input event timestamps, IF measurement confirms the jitter budget",
+    "Any platform whose MEASURED sigma_j is at or below 1.95 ms"
+  ],
+  "notRecommendedFor": [
+    "Mobile or touch input",
+    "Bluetooth audio in any form",
+    "Console over a TV audio path",
+    "Any project that has not yet measured its jitter"
+  ],
+
+  "derivation": {
+    "formula": "W = z * sigma_p",
+    "formulaSource": "P(|error| <= W) = 2*Phi(W / sigma_p) - 1, inverted. steering/timing-windows.md §2.1",
+    "zTable": {
+      "0.50": 0.674,
+      "0.70": 1.036,
+      "0.80": 1.282,
+      "0.90": 1.645,
+      "0.95": 1.960,
+      "0.99": 2.576
+    },
+    "assumedPlayerPrecision_sigma_p_ms": {
+      "skilled": 10,
+      "average": 20,
+      "casual": 35,
+      "confidence": "UNVERIFIED",
+      "note": "For a competitive game these values matter more than anywhere else, because the top tier's discriminating power depends entirely on where skilled players actually sit. Measure before shipping. See timing-windows.md §2.2."
+    },
+    "steps": [
+      "W_marvelous: target ~80% for skilled (sigma_p = 10). z = 1.282. W = 1.282 * 10 = 12.82, rounded to 13.",
+      "W_perfect:   target ~95% for skilled (sigma_p = 10). z = 1.96. W = 1.96 * 10 = 19.6, rounded to 20.",
+      "W_great:     target ~90% for average (sigma_p = 20). z = 1.645. W = 1.645 * 20 = 32.9, rounded to 33.",
+      "W_good:      target ~95% for casual  (sigma_p = 35). z = 1.96. W = 1.96 * 35 = 68.6, rounded up to 70.",
+      "W_miss:      constrained by adjacent-note overlap - see constraints."
+    ],
+    "designIntent": "The Marvelous tier exists to keep discriminating among skilled players after Perfect saturates. Targeting 80% rather than 95% is deliberate: a tier that skilled players hit 95% of the time cannot separate them from each other."
+  },
+
+  "windows_ms": {
+    "_note": "Symmetric windows. Values are the half-width.",
+    "marvelous": 13,
+    "perfect": 20,
+    "great": 33,
+    "good": 70,
+    "miss": null,
+    "miss_note": "Set from your hardest chart's minimum same-lane interval: W_miss <= Delta_min / 2, and W_miss >= W_good."
+  },
+
+  "symmetry": {
+    "symmetric": true,
+    "rationale": "Strongly recommended for competitive play. Asymmetric windows make it harder for players to self-correct - they infer 'I am early' from tier drops that are actually caused by the asymmetry - and they bias calibration. In a competitive context that self-correction loop is the main way players improve. See timing-windows.md §6."
+  },
+
+  "hitRateMatrix": {
+    "_note": "P = 2*Phi(W / sigma_p) - 1, using the assumed sigma_p above. Cumulative: each column is 'this tier or better'.",
+    "_columns": ["marvelous (±13)", "perfect or better (±20)", "great or better (±33)", "good or better (±70)"],
+    "skilled_sigma10": ["80.6%", "95.4%", "99.9%", "~100%"],
+    "average_sigma20": ["48.4%", "68.3%", "90.1%", "100.0%"],
+    "casual_sigma35": ["29.0%", "43.2%", "65.4%", "95.4%"],
+    "readings": [
+      "Marvelous separates skilled from average at 80.6% versus 48.4%, which is the discriminating power this preset exists to provide.",
+      "Casual players reach Marvelous only 29% of the time. That is acceptable for a competitive game but means the top tier is not a source of positive feedback for newcomers - budget for that in your feedback design.",
+      "Great and Good are effectively saturated for skilled players, so they contribute almost nothing to ranking. Weighting them differently will not change that; see scoring-and-combo.md §3.3 on why adjusting weights does not improve the signal-to-noise ratio."
+    ]
+  },
+
+  "constraints": {
+    "fairness": {
+      "rule": "sigma_j <= 0.15 * W_narrowest",
+      "source": "steering/timing-windows.md §4.5",
+      "W_narrowest_ms": 13,
+      "requiredMaxJitterSigma_ms": 1.95,
+      "platformJitterSigma_ms": null,
+      "platformJitterSigma_source": "Fill from your latency budget - templates/latency-budgets/. Must be MEASURED. This is the gating check for this entire preset.",
+      "passes": null,
+      "ifFails": [
+        "Drop to 3 tiers (3-tier-standard.json) - usually the right answer",
+        "Widen W_marvelous to sigma_j / 0.15",
+        "Restrict this tier structure to platforms that pass, and exclude others from the shared leaderboard with a stated reason"
+      ],
+      "criticalNote": "Per-frame input polling at 60 fps contributes sigma_j = 4.81 ms on its own, which fails this test by a factor of 2.5 before any hardware jitter is counted. A 4-tier competitive structure REQUIRES platform input event timestamps. See platform-latency.md §3.1 and rhythm-general.md §5."
+    },
+    "adjacentNoteOverlap": {
+      "rule": "W_miss <= Delta_min / 2",
+      "source": "steering/timing-windows.md §5",
+      "minSameLaneInterval_ms": null,
+      "minSameLaneInterval_source": "Measure from your hardest chart. See difficulty-tiers.md §3.5 and §4.",
+      "maxW_miss_ms": null,
+      "maxW_miss_formula": "minSameLaneInterval / 2",
+      "impliedMaxSameLaneDensity_notesPerSecond": null,
+      "impliedMaxSameLaneDensity_formula": "1 / (2 * W_miss / 1000)",
+      "passes": null,
+      "note": "Competitive charts tend to be dense, which pushes W_miss down, which can collide with W_good = 70. If Delta_min / 2 falls below 70, either reduce peak same-lane density or reduce W_good - and reducing W_good changes the hit rates above, so re-derive."
+    },
+    "topGradeAchievable": {
+      "rule": "If the top grade requires all-Marvelous, verify it is achievable at all",
+      "source": "steering/timing-windows.md §4.4",
+      "test": "For a hypothetical zero-error player, P(|jitter| <= 13) = 2*Phi(13 / sigma_j) - 1.",
+      "computedCeiling": null,
+      "passes": null,
+      "criticalNote": "This is where a 4-tier structure most often breaks. With a 13 ms window, even modest jitter puts a hard ceiling below 100% on all-Marvelous. Prefer defining the top grade by judgment counts rather than a pure accuracy threshold - see scoring-and-combo.md §4.2."
+    },
+    "gradeThresholdSpacing": {
+      "rule": "Grade threshold spacing must exceed cross-platform systematic differences",
+      "source": "steering/scoring-and-combo.md §4.1",
+      "passes": null,
+      "note": "With four tiers the accuracy scale becomes finer, so grade thresholds sit closer together. Verify the spacing still exceeds the systematic score difference between your best and worst platforms, or grades will reflect hardware."
+    }
+  },
+
+  "perDifficultyNarrowing": {
+    "enabled": false,
+    "rationale": "Especially inadvisable here. The narrowest tier is already at the edge of what hardware can fairly discriminate, so narrowing further on higher difficulties walks straight into the region where score variance is dominated by jitter. See timing-windows.md §7 and §4.4."
+  },
+
+  "otherNoteTypes": {
+    "hold": {
+      "startWindow": "Same as a normal tap",
+      "continuationGrace_ms": null,
+      "continuationGrace_note": "Must exceed the input device's debounce time. On dedicated controllers measure this per device.",
+      "releaseWindow_ms": null,
+      "releaseWindow_note": "Looser than the start window. Do NOT apply the 13 ms Marvelous window to releases - release has no audio onset to align against, so the failure rate would be far higher than for starts. See timing-windows.md §8.1."
+    },
+    "chord": {
+      "judgePerNote": true,
+      "statisticalConsequence": "All-Marvelous probability for an n-note chord is p^n. At p = 0.806: a 2-note chord is 65.0%, a 4-note chord is 42.2%.",
+      "implication": "This is severe with a narrow top tier. Chord-dense charts become substantially harder to max, and that difficulty is invisible to NPS. If your leaderboard compares across charts, this is a real fairness issue. See timing-windows.md §8.2, difficulty-tiers.md §3.4, and scoring-and-combo.md §4.3."
+    }
+  },
+
+  "preAdoptionGate": {
+    "note": "Do not adopt this preset until every item below is confirmed. Each one is a way this structure fails silently.",
+    "items": [
+      { "done": false, "item": "sigma_j MEASURED on every supported platform, n >= 30" },
+      { "done": false, "item": "Every supported platform has sigma_j <= 1.95 ms" },
+      { "done": false, "item": "Input uses platform event timestamps, not per-frame polling" },
+      { "done": false, "item": "sigma_p measured for the actual skilled audience, confirming Marvelous discriminates" },
+      { "done": false, "item": "Top grade defined by judgment counts rather than a pure accuracy threshold, or its ceiling verified as achievable" },
+      { "done": false, "item": "Grade threshold spacing exceeds cross-platform systematic difference" },
+      { "done": false, "item": "Chord penalty on all-Marvelous accounted for in cross-chart comparisons" }
+    ]
+  }
+}

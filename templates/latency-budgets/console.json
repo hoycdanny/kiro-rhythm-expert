@@ -1,0 +1,138 @@
+{
+  "_meta": {
+    "template": "latency-budget-console",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.3 (console structural facts)",
+      "steering/verification-policy.md §2 (separating A / I / D)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on real hardware.",
+    "instructions": "The console itself is controlled hardware, but the player's TV and audio setup are not. Fill one copy per representative display/audio configuration, not one per console model."
+  },
+
+  "platform": "console",
+  "label": "Console (PlayStation / Xbox / Switch)",
+
+  "structuralNotes": [
+    "Controlled hardware means variance between units of the same console model is small. This is the platform's biggest advantage and the reason console can support narrower windows than mobile.",
+    "But the TV is in the chain. Panel image processing can add substantial display latency; game mode disables some of it. You cannot predict the player's TV.",
+    "Audio may route over HDMI or eARC to a TV or receiver, each with its own latency. Audio and video may travel different paths to different devices, producing A/V desync at the player's end that your game can only address by letting them calibrate.",
+    "Wireless controllers are standard, so input latency is higher than wired.",
+    "A calibration flow is mandatory here. The player's TV and audio combination is something you fundamentally cannot predict.",
+    "Platform certification requirements may constrain what you can do in a first-run calibration flow. Check the platform holder's requirements - that is outside this Power's scope."
+  ],
+
+  "measurement": {
+    "_note": "Record the full chain. A console measurement without the display and audio path described is not reusable.",
+
+    "deviceCombination": {
+      "consoleModel": null,
+      "displayDevice": null,
+      "displayGameModeEnabled": null,
+      "audioPath": null,
+      "audioPath_options": ["hdmi-to-tv", "earc-to-receiver", "optical", "controller-headphone-jack", "wireless-headset", "bluetooth"],
+      "controllerConnection": null,
+      "controllerConnection_options": ["wired", "wireless-proprietary", "bluetooth"]
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2. Measure at the actual speaker, which includes the TV or receiver's processing.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D. Can be negative when the TV adds more display latency than the audio path adds - common with game mode off. The settings UI must allow negative values.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials. Record the tail - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful."
+    },
+
+    "configuration": {
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "If false, per-frame polling alone contributes (1000/fps)/sqrt(12) of jitter. See platform-latency.md §3.1.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "vsyncMode": null
+    }
+  },
+
+  "derived": {
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3",
+      "note": "On console this term is dominated by the TV, not by your rendering. Comparing this value with game mode on versus off is a useful sanity check on your measurement."
+    },
+    "singleParameterErrorIfMerged_ms": {
+      "value": null,
+      "formula": "I + D",
+      "source": "audio-input-offset.md §2.4",
+      "note": "Wireless controller plus TV display processing makes both terms large, so a single-slider design fails here too."
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1"
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / targetFrameRate) / sqrt(12)",
+      "source": "platform-latency.md §3.1"
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5"
+    }
+  },
+
+  "decisions": {
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen to W_min, or withhold the top grade with a stated reason, or reduce judgment tiers. See timing-windows.md §4.6."
+    },
+    "includeInSharedLeaderboard": {
+      "value": null,
+      "note": "Console jitter is usually favorable, but the audio path (wireless headset versus HDMI to receiver) still varies enough to matter. Decide based on measured sigma_j, not on the platform's reputation."
+    },
+    "perDeviceProfileRequired": true,
+    "perDeviceProfileRequired_note": "Keyed on the audio output path and controller type. The same console with a wireless headset versus HDMI to a receiver is a different profile.",
+    "calibrationRequired": true,
+    "calibrationRequired_note": "Mandatory on console. You cannot predict the player's TV and audio combination. See platform-latency.md §5.3.",
+    "promptGameModeIfDisplayLatencyHigh": {
+      "value": null,
+      "note": "If the derived D is large, suggesting the player enable their TV's game mode is a genuinely useful piece of advice that costs you nothing."
+    },
+    "detectAudioRouteChange": {
+      "required": true,
+      "note": "Plugging a headset into the controller mid-session changes A substantially. See audio-input-offset.md §5.2."
+    }
+  }
+}

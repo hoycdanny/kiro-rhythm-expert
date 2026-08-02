@@ -1,0 +1,235 @@
+{
+  "_meta": {
+    "template": "difficulty-tier-ladder",
+    "implements": "steering/difficulty-tiers.md §5 (difficulty ladder)",
+    "relatedSteering": [
+      "steering/difficulty-tiers.md §1 (NPS definition and traps)",
+      "steering/difficulty-tiers.md §2 (why NPS is insufficient)",
+      "steering/difficulty-tiers.md §3 (supplementary metrics)",
+      "steering/difficulty-tiers.md §4 (physiological min IOI ceiling)",
+      "steering/difficulty-tiers.md §6 (clear-rate validation)",
+      "steering/timing-windows.md §5 (W_miss <= Delta_min / 2)"
+    ],
+    "confidence": "The metric definitions are HIGH (explicit statistics). The band VALUES and the 1.45 step ratio are MEDIUM design convention. The physiological min IOI floor is UNVERIFIED and must be measured on your actual input device.",
+    "warning": "This is one coherent instantiation of the ladder, not the only valid one. The absolute values are anchored on the Tier 3 example in difficulty-tiers.md §5.1 and stepped by 1.45. Refit them to your own clear-rate data - see §6."
+  },
+
+  "ladderDesign": {
+    "stepRatio": 1.45,
+    "stepRatioBasis": "peakNPS(1s) ratio between adjacent tiers",
+    "recommendedRange": "1.3 to 1.6",
+    "recommendedRangeConfidence": "MEDIUM - design convention",
+    "rationale": {
+      "tooSmall": "Below about 1.2x, players cannot feel the progression and the difficulty label stops being useful for navigation.",
+      "tooLarge": "Above about 1.8x, a gap opens between adjacent tiers. Players stall at one tier with no route into the next, and you end up needing to insert a tier."
+    },
+    "peakNPSLadder": [3.8, 5.5, 8.0, 11.6, 16.8],
+    "peakNPSLadderCheck": "Anchored at Tier 3 = 8.0 (from difficulty-tiers.md §5.1) and stepped by 1.45 in both directions: 8.0/1.45^2 = 3.81, 8.0/1.45 = 5.52, 8.0, 8.0*1.45 = 11.60, 11.60*1.45 = 16.82. Total span 16.8/3.8 = 4.42x.",
+    "bandSemantics": "Bands are half-open [min, max). A chart therefore matches exactly one tier. Overlapping bands make automatic tier suggestion unstable for UGC - see difficulty-tiers.md §5.1."
+  },
+
+  "tiers": [
+    {
+      "tier": 1,
+      "name": "Easy",
+      "bands": {
+        "avgNPS": { "min": 1.6, "max": 2.4 },
+        "peakNPS1s": { "max": 3.8 },
+        "peakNPS4s": { "max": 2.8 },
+        "minIOILaneMs": { "min": 300 },
+        "jackRatio": { "max": 0.02 },
+        "normalizedLaneEntropy": { "min": 0.85 },
+        "chordDensity": { "max": 1.0 }
+      },
+      "allowedPatterns": ["alternating"],
+      "newPatternThisTier": "alternating (baseline)",
+      "impliedMaxW_miss_ms": 150,
+      "impliedMaxW_missNote": "minIOILane / 2 = 300 / 2. Not a binding constraint at this tier."
+    },
+    {
+      "tier": 2,
+      "name": "Normal",
+      "bands": {
+        "avgNPS": { "min": 2.4, "max": 3.5 },
+        "peakNPS1s": { "max": 5.5 },
+        "peakNPS4s": { "max": 4.0 },
+        "minIOILaneMs": { "min": 200 },
+        "jackRatio": { "max": 0.08 },
+        "normalizedLaneEntropy": { "min": 0.80 },
+        "chordDensity": { "max": 1.3 }
+      },
+      "allowedPatterns": ["alternating", "stairs"],
+      "newPatternThisTier": "stairs",
+      "impliedMaxW_miss_ms": 100
+    },
+    {
+      "tier": 3,
+      "name": "Hard",
+      "_note": "This tier's values come directly from the worked example in difficulty-tiers.md §5.1; the rest of the ladder is stepped from it.",
+      "bands": {
+        "avgNPS": { "min": 3.5, "max": 5.0 },
+        "peakNPS1s": { "max": 8.0 },
+        "peakNPS4s": { "max": 5.8 },
+        "minIOILaneMs": { "min": 150 },
+        "jackRatio": { "max": 0.15 },
+        "normalizedLaneEntropy": { "min": 0.75 },
+        "chordDensity": { "max": 1.6 }
+      },
+      "allowedPatterns": ["alternating", "stairs", "simple jack (up to 3 consecutive)"],
+      "newPatternThisTier": "simple jack",
+      "impliedMaxW_miss_ms": 75
+    },
+    {
+      "tier": 4,
+      "name": "Expert",
+      "bands": {
+        "avgNPS": { "min": 5.0, "max": 7.3 },
+        "peakNPS1s": { "max": 11.6 },
+        "peakNPS4s": { "max": 8.4 },
+        "minIOILaneMs": { "min": 130 },
+        "jackRatio": { "max": 0.25 },
+        "normalizedLaneEntropy": { "min": 0.65 },
+        "chordDensity": { "max": 2.0 }
+      },
+      "allowedPatterns": ["alternating", "stairs", "jack", "chords / jumps"],
+      "newPatternThisTier": "chords and jumps",
+      "impliedMaxW_miss_ms": 65,
+      "warning": "130 ms same-lane interval is approaching the single-finger repetition limit. Verify against measurement on your actual input device - see difficulty-tiers.md §4."
+    },
+    {
+      "tier": 5,
+      "name": "Master",
+      "bands": {
+        "avgNPS": { "min": 7.3, "max": 10.6 },
+        "peakNPS1s": { "max": 16.8 },
+        "peakNPS4s": { "max": 12.2 },
+        "minIOILaneMs": { "min": 125 },
+        "jackRatio": { "max": 0.35 },
+        "normalizedLaneEntropy": { "min": 0.55 },
+        "chordDensity": { "max": 2.5 }
+      },
+      "allowedPatterns": ["alternating", "stairs", "extended jack", "chords / jumps", "rapid pattern transitions"],
+      "newPatternThisTier": "rapid pattern transitions",
+      "impliedMaxW_miss_ms": 62.5,
+      "warning": "125 ms is at the edge of what most players can physically sustain in one lane (about 8 Hz), and it forces W_miss <= 62.5 ms. That window must then still pass the jitter fairness check. See the threeWayConstraint note below."
+    }
+  ],
+
+  "threeWayConstraint": {
+    "_source": "steering/difficulty-tiers.md §4",
+    "note": "At the top of the ladder three constraints tighten at once, and together they - not your ambition - determine how hard the hardest chart can be.",
+    "workedExample": {
+      "scenario": "1/16 notes at 180 BPM",
+      "steps": [
+        "sec_per_beat = 60 / 180 = 333.3 ms",
+        "1/16 interval = 333.3 / 4 = 83.3 ms",
+        "83.3 ms is BELOW the single-finger physiological limit if that limit is around 125 ms",
+        "It also forces W_miss <= 83.3 / 2 = 41.7 ms (timing-windows.md §5)",
+        "And that 41.7 ms window must still satisfy sigma_j <= 0.15 * W, i.e. sigma_j <= 6.25 ms (timing-windows.md §4.5)"
+      ],
+      "conclusion": "So a 180 BPM 1/16 stream does not merely test the player. It constrains your outermost judgment window to under 42 ms, which in turn demands jitter below 6.25 ms. If your platform cannot deliver that, the chart cannot be judged fairly and the correct response is to reduce peak density - not to ship it anyway."
+    }
+  },
+
+  "physiologicalFloor": {
+    "_source": "steering/difficulty-tiers.md §4",
+    "citedRange": "5 to 8 Hz sustained single-finger repetition, i.e. 200 ms to 125 ms intervals",
+    "confidence": "UNVERIFIED - motor physiology is outside this Power's scope, individual variation is large, and the figure is coupled to the input device",
+    "measuredFloorMs": null,
+    "measurementMethod": "Have your target audience tap as fast as they can for 10 seconds on your ACTUAL input device, and record the distribution of intervals achieved. This measurement beats any literature value, because it includes your input device's latency and debounce behavior.",
+    "touchNote": "Repeated taps at the same touch position have a lower ceiling than keys, because the finger must break and re-establish contact. Measure separately.",
+    "whyItMattersMoreThanNPS": "Below the floor, difficulty stops being 'fast' and becomes 'most players cannot do this'. jackRatio predicts this failure better than NPS, because NPS says nothing about whether the load falls on one finger."
+  },
+
+  "crossDifficultyMonotonicity": {
+    "_source": "steering/difficulty-tiers.md §5.4",
+    "required": true,
+    "requiredFor": "Mandatory for UGC",
+    "rules": [
+      "For difficulties i < j of the same song: avgNPS(i) <= avgNPS(j)",
+      "For difficulties i < j of the same song: peakNPS(i) <= peakNPS(j)",
+      "For difficulties i < j of the same song: minIOILane(i) >= minIOILane(j)"
+    ],
+    "note": "This sounds too obvious to check, but UGC charts violate it regularly - a charter finishes Hard, then adds an Insane later that is actually sparser. An automated check catches it for free."
+  },
+
+  "onePatternPerTier": {
+    "_source": "steering/difficulty-tiers.md §5.3",
+    "rule": "Density growth and a new mechanic must not land in the same tier.",
+    "rationale": "Doing both at once produces a difficulty jump far larger than the sum of its parts, because the player faces 'faster' and 'never seen before' simultaneously.",
+    "practice": "Introduce each new pattern once, at low density, in the tier BELOW the one where its density rises."
+  },
+
+  "compositeFormula": {
+    "_source": "steering/difficulty-tiers.md §3.7",
+    "example": "difficultyProxy = w1*peakNPS(1s) + w2*jackRatio*avgNPS + w3*(1 - normalizedH)*avgNPS + w4*chordDensity",
+    "weights": {
+      "w1": null,
+      "w2": null,
+      "w3": null,
+      "w4": null,
+      "confidence": "UNVERIFIED - there is no theoretical basis for any particular weights. They can only be fitted to your own clear-rate data."
+    },
+    "correctUse": "Ranking candidates and surfacing outlier charts.",
+    "incorrectUse": "Deciding the difficulty label.",
+    "honestNote": "Existing community difficulty rating systems are repeatedly-revised fits rather than first-principles formulas. That fact is itself the evidence: no closed-form formula reliably predicts difficulty. (Details and version history of those systems are UNVERIFIED - this Power has not checked them.)"
+  },
+
+  "clearRateValidation": {
+    "_source": "steering/difficulty-tiers.md §6",
+    "principle": "Metrics rank candidates. Only the target audience's actual clear rate tells you whether a tier label is correct.",
+    "targetClearRateBands": {
+      "tier1": null,
+      "tier2": null,
+      "tier3": null,
+      "tier4": null,
+      "tier5": null,
+      "confidence": "UNVERIFIED - depends entirely on your audience and your game's tolerance for frustration. Define these yourself and calibrate against data.",
+      "exampleOnly": "For instance 'Tier 3 targets a 40-60% first-attempt clear rate for average players' - but that specific band is an illustration, not a recommendation."
+    },
+    "sampleSize": {
+      "formula": "n = z^2 * p(1-p) / E^2",
+      "at95PercentAndFivePoints": {
+        "_assumes": "z = 1.96, E = 0.05",
+        "p_0.5": 385,
+        "p_0.8": 246,
+        "p_0.9": 139
+      },
+      "conclusion": "Each chart needs roughly 250 to 400 attempts to pin its clear rate to within 5 percentage points.",
+      "betaTestReality": {
+        "scenario": "20 testers x 3 attempts = 60 attempts",
+        "margin": "E = 1.96 * sqrt(0.25/60) = 0.127, so about +/-12.7 percentage points",
+        "conclusion": "A closed beta is only enough to catch obviously mislabeled charts. Fine calibration needs live data."
+      },
+      "confidence": "HIGH - standard proportion estimation",
+      "strategy": "Catch clear errors pre-launch with metrics; correct labels post-launch with clear-rate data. This means difficulty labels MUST be adjustable after release - do not hardcode them into the chart file."
+    },
+    "alsoCollect": {
+      "_source": "steering/difficulty-tiers.md §6.3",
+      "_note": "Clear rate is binary and therefore low-information. These reveal more.",
+      "failurePositionDistribution": "The most useful of the four. It usually shows difficulty concentrated in a few specific bars rather than the label being wrong overall - and fixing the chart is the right response to that, not relabeling it.",
+      "judgmentTierProportions": "Distinguishes 'cannot reach the notes' from 'reaches them but imprecisely'. These need different fixes.",
+      "retryCountDistribution": "Frustration level. A long tail means some players are stuck.",
+      "abandonRate": "An earlier warning signal than clear rate."
+    },
+    "playtestDesign": "Playtest flow design and player interviews cross-reference kiro-usability-expert."
+  },
+
+  "checklist": {
+    "_source": "steering/difficulty-tiers.md §7",
+    "items": [
+      { "done": false, "item": "NPS uses active duration as the denominator, not total song length" },
+      { "done": false, "item": "peakNPS(1s) and peakNPS(4s) both computed, not just the average" },
+      { "done": false, "item": "jackRatio, normalizedH, chordDensity, minIOI_lane all computed" },
+      { "done": false, "item": "minIOI_lane exceeds the physiological floor MEASURED on the actual input device" },
+      { "done": false, "item": "minIOI_lane >= 2 * W_miss" },
+      { "done": false, "item": "Tiers defined as non-overlapping metric RANGES" },
+      { "done": false, "item": "Adjacent tier peakNPS ratio between 1.3 and 1.6" },
+      { "done": false, "item": "Each tier introduces only one new pattern" },
+      { "done": false, "item": "Multiple difficulties of one song pass the monotonicity check" },
+      { "done": false, "item": "Difficulty labels adjustable post-launch, not hardcoded" },
+      { "done": false, "item": "Clear-rate collection planned, with the 250-400 attempt requirement understood" },
+      { "done": false, "item": "Composite formula weights marked UNVERIFIED and pending data fit" }
+    ]
+  }
+}

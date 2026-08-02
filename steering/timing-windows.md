@@ -4,6 +4,10 @@ inclusion: auto
 
 # 判定窗設計
 
+<!-- File Purpose / 本檔案用途: Judgment window design - deriving window width from target hit rate and measured player precision, the quantified relationship to platform jitter, overlap constraints. / 判定窗設計，涵蓋從目標命中率反推窗寬、與平台抖動的量化關係、窗重疊約束、其他 note 類型的判定。 -->
+
+> **English summary**: How to derive judgment windows rather than copy them. Contents: (1) tier structure and the two jobs of the outermost window; (2) **deriving width from a target hit rate**: `P(|error| ≤ W) = 2Φ(W/σ_p) − 1`, inverted to `W = z · σ_p`, with a z-table and a worked three-tier example (±20/±33/±70 ms) plus the resulting hit-rate matrix across audience segments — note that `σ_p` is `UNVERIFIED` and must be measured; (3) how many tiers the platform can actually support; (4) **the core section on jitter**: latency is a fixed bias that offset removes, jitter is not correctable and adds directly to player error. A nominal ±16 ms window with ±10 ms jitter leaves only ±6 ms of guaranteed precision. Jitter costs ~4.4 percentage points of Perfect rate in the worked case, about 44 notes on a 1,000-note chart. There is an **impossible-fairness region** where even a zero-error player is capped below 100%. This yields the design rule **`σ_j ≤ 0.15 × W`**, equivalently `W ≥ 3.3 × J`, and the procedure is measure jitter first, then set windows; (5) adjacent-note overlap: **`W_miss ≤ Δ_min / 2`**, which couples windows to chart density so they cannot be decided independently; (6) symmetric versus asymmetric, and why asymmetry impairs player self-correction and biases calibration; (7) **why not to narrow windows per difficulty** by default; (8) holds and chords, where an n-note chord's all-Perfect probability is `p^n`; (9) a pre-ship checklist.
+
 本指引處理判定窗（timing window）的推導：從目標命中率反推毫秒數、判定窗與平台抖動的量化關係、相鄰 note 造成的窗寬上限、以及判定窗該不該隨難度收窄。
 
 前提：時間軸架構正確（`rhythm-general.md`）且 offset 已分成兩個參數並可校正（`audio-input-offset.md`）。**判定窗處理的是校正後的殘餘誤差；若 offset 沒校好，任何判定窗都會產生系統性偏差。**

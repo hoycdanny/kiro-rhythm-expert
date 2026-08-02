@@ -1,0 +1,148 @@
+{
+  "_meta": {
+    "template": "timing-windows-3-tier-standard",
+    "implements": "steering/timing-windows.md §2.3 (worked three-tier derivation)",
+    "relatedSteering": [
+      "steering/timing-windows.md §2 (deriving width from target hit rate)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W fairness rule)",
+      "steering/timing-windows.md §5 (adjacent-note overlap limit)",
+      "steering/timing-windows.md §7 (do not narrow windows per difficulty by default)"
+    ],
+    "confidence": "Derivation HIGH (standard normal quantiles). All sigma_p inputs UNVERIFIED - replace with your measured audience distribution.",
+    "warning": "Do not ship these numbers as-is. They were derived from assumed player precision values that vary by a factor of three across audiences."
+  },
+
+  "presetName": "3-tier standard",
+  "targetAudience": "General audience, keyboard or wired controller",
+  "recommendedFor": "The reasonable default starting point for most projects",
+
+  "derivation": {
+    "formula": "W = z * sigma_p",
+    "formulaSource": "P(|error| <= W) = 2*Phi(W / sigma_p) - 1, inverted. steering/timing-windows.md §2.1",
+    "zTable": {
+      "0.50": 0.674,
+      "0.70": 1.036,
+      "0.80": 1.282,
+      "0.90": 1.645,
+      "0.95": 1.960,
+      "0.99": 2.576
+    },
+    "assumedPlayerPrecision_sigma_p_ms": {
+      "skilled": 10,
+      "average": 20,
+      "casual": 35,
+      "confidence": "UNVERIFIED",
+      "note": "These are order-of-magnitude references from training data, not verified figures. Replace them by collecting raw calibration residuals from your own audience and estimating sigma via MAD. See timing-windows.md §2.2 and audio-input-offset.md §4.3."
+    },
+    "steps": [
+      "W_perfect: target ~95% for skilled (sigma_p = 10). z = 1.96. W = 1.96 * 10 = 19.6, rounded to 20.",
+      "W_great:   target ~90% for average (sigma_p = 20). z = 1.645. W = 1.645 * 20 = 32.9, rounded to 33.",
+      "W_good:    target ~95% for casual  (sigma_p = 35). z = 1.96. W = 1.96 * 35 = 68.6, rounded up to 70.",
+      "W_miss:    not derived from hit rate. Constrained by adjacent-note overlap - see constraints below."
+    ]
+  },
+
+  "windows_ms": {
+    "_note": "Symmetric windows. Values are the half-width, so 20 means -20 to +20 ms.",
+    "perfect": 20,
+    "great": 33,
+    "good": 70,
+    "miss": null,
+    "miss_note": "Must be set from your hardest chart's minimum same-lane interval: W_miss <= Delta_min / 2. It also must be >= W_good. Cannot be filled in from this repo."
+  },
+
+  "symmetry": {
+    "symmetric": true,
+    "rationale": "Symmetric is the default. Asymmetric windows (looser on the late side) are a MEDIUM-confidence convention with two real costs: they make it harder for players to self-correct their timing, and they bias calibration if calibration data is taken from judgment results. See timing-windows.md §6."
+  },
+
+  "hitRateMatrix": {
+    "_note": "P = 2*Phi(W / sigma_p) - 1. Read this as a design checklist, not a result. Values computed with the assumed sigma_p above.",
+    "_columns": ["perfect (±20)", "great or better (±33)", "good or better (±70)"],
+    "skilled_sigma10": ["95.4%", "99.9%", "~100%"],
+    "average_sigma20": ["68.3%", "90.1%", "100.0%"],
+    "casual_sigma35": ["43.2%", "65.4%", "95.4%"],
+    "readings": [
+      "Casual players get Perfect only 43% of the time. If you want casual players to see frequent positive feedback, widen W_perfect.",
+      "Skilled players are at 99.9% for Great-or-better, so the Great tier carries almost no discriminating power for them. All discrimination sits at the Perfect/Great boundary, which means score is effectively determined by W_perfect alone.",
+      "Average versus skilled at Perfect is 68% versus 95%, which is ample separation for a leaderboard ordered by Perfect rate."
+    ]
+  },
+
+  "constraints": {
+    "fairness": {
+      "rule": "sigma_j <= 0.15 * W_narrowest",
+      "source": "steering/timing-windows.md §4.5",
+      "W_narrowest_ms": 20,
+      "requiredMaxJitterSigma_ms": 3.0,
+      "platformJitterSigma_ms": null,
+      "platformJitterSigma_source": "Fill from your latency budget - templates/latency-budgets/. Must be MEASURED, not assumed.",
+      "passes": null,
+      "ifFails": [
+        "Widen W_perfect to sigma_j / 0.15 (recommended)",
+        "Withhold the top grade on that platform and state the reason",
+        "Reduce to two judgment tiers"
+      ],
+      "note": "If you poll input once per frame at 60 fps rather than using platform input event timestamps, that alone contributes sigma_j = 4.81 ms, which already fails this test. Fix the input path before widening the window. See platform-latency.md §3.1."
+    },
+    "adjacentNoteOverlap": {
+      "rule": "W_miss <= Delta_min / 2",
+      "source": "steering/timing-windows.md §5",
+      "minSameLaneInterval_ms": null,
+      "minSameLaneInterval_source": "Fill from your hardest chart's minimum same-lane interval. See difficulty-tiers.md §3.5 and §4.",
+      "maxW_miss_ms": null,
+      "maxW_miss_formula": "minSameLaneInterval / 2",
+      "impliedMaxSameLaneDensity_notesPerSecond": null,
+      "impliedMaxSameLaneDensity_formula": "1 / (2 * W_miss / 1000)",
+      "passes": null,
+      "ifFails": "Either reduce peak same-lane density on the hardest difficulty, or narrow W_miss. If narrowing W_miss would push it below W_good, the chart density exceeds what this window structure can judge unambiguously."
+    },
+    "topGradeAchievable": {
+      "rule": "If the top grade requires all-Perfect, verify it is achievable on the worst supported platform",
+      "source": "steering/timing-windows.md §4.4",
+      "test": "For a hypothetical zero-error player, P(|jitter| <= W_perfect) = 2*Phi(W_perfect / sigma_j) - 1. If below 1.0, all-Perfect has a ceiling below 100% on that platform.",
+      "computedCeiling": null,
+      "passes": null,
+      "note": "Players will retry indefinitely and attribute failure to themselves when the cause is a specification defect."
+    }
+  },
+
+  "perDifficultyNarrowing": {
+    "enabled": false,
+    "rationale": "Default is NOT to narrow windows at higher difficulties. Narrowing mixes chart-reading skill with timing precision so players cannot tell which one they are losing to, walks higher difficulties into the unfair region of §4, and breaks cross-difficulty accuracy comparability. Express difficulty through the chart instead. See timing-windows.md §7.",
+    "ifYouMustNarrow": [
+      "The narrowest tier must still satisfy sigma_j <= 0.15 * W, using the WORST supported platform's sigma_j",
+      "Do not narrow by more than 2x across the whole ladder; beyond that players read it as broken rather than harder (MEDIUM)"
+    ]
+  },
+
+  "otherNoteTypes": {
+    "hold": {
+      "startWindow": "Same as a normal tap",
+      "continuationGrace_ms": null,
+      "continuationGrace_note": "Must exceed the input device's debounce time, or a normally sustained hold reads as a release. Measure it.",
+      "releaseWindow_ms": null,
+      "releaseWindow_note": "Should be looser than the start window. The HIGH-confidence reason: release timing has no audio onset to align against, so the player has no reference point and the error is inherently larger. See timing-windows.md §8.1."
+    },
+    "chord": {
+      "judgePerNote": true,
+      "statisticalConsequence": "All-Perfect probability for an n-note chord is p^n. At p = 0.95: a 2-note chord is 90.3%, a 4-note chord is 81.5%.",
+      "implication": "Chord-dense charts have a materially lower all-Perfect rate than single-note charts with the same note count. This affects grade threshold fairness, and the difficulty difference does not show up in NPS. See timing-windows.md §8.2 and scoring-and-combo.md §4.3."
+    }
+  },
+
+  "checklist": {
+    "_source": "steering/timing-windows.md §9",
+    "items": [
+      { "done": false, "item": "sigma_p comes from measuring the target audience, not from the reference values in this file" },
+      { "done": false, "item": "Every tier has a derivation and a stated target hit rate" },
+      { "done": false, "item": "Hit-rate matrix recomputed with measured sigma_p, and discrimination sits where intended" },
+      { "done": false, "item": "Narrowest tier satisfies sigma_j <= 0.15 * W with MEASURED sigma_j" },
+      { "done": false, "item": "Shared-leaderboard windows derived from the worst platform's sigma_j" },
+      { "done": false, "item": "W_miss <= Delta_min / 2, consistent with the hardest chart's density" },
+      { "done": false, "item": "Top grade is mathematically achievable on the worst supported platform" },
+      { "done": false, "item": "Hold release window and continuation grace defined separately, grace exceeds debounce time" },
+      { "done": false, "item": "Chord effect on all-Perfect rate accounted for in grade thresholds" }
+    ]
+  }
+}

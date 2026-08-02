@@ -1,0 +1,132 @@
+{
+  "formatVersion": 1,
+
+  "metadata": {
+    "title": "Example Constant Tempo",
+    "artist": "Fictional Artist",
+    "charter": "example",
+    "audioFile": "example-constant.ogg",
+    "audioDurationSeconds": 13.5,
+    "previewStartSeconds": 4.0,
+    "_note": "Fabricated metadata for format illustration. The timing values here are internally consistent arithmetic, not measurements of any real recording. This example deliberately uses a NON-INTEGER BPM, because integer-rounded BPM is the single most common cause of a chart that lines up at the start and drifts by the end. See steering/beatmap-authoring.md §2."
+  },
+
+  "songOffset": 0.482,
+
+  "tempoMap": [
+    {
+      "beat": 0,
+      "bpm": 128.64,
+      "bpmDerivation": {
+        "method": "two-onset-span",
+        "anchorStartSeconds": 0.482,
+        "anchorEndSeconds": 11.67603,
+        "anchorBeatSpan": 24,
+        "estimatedRelativeError_ppm": 893,
+        "_check": "BPM = 60 * 24 / (11.67603 - 0.482) = 1440 / 11.194030 = 128.640",
+        "_precisionNote": "893 ppm looks alarming, and on a longer song it would be. The span here is only 11.19 s, so a combined anchor error of about 10 ms gives 10 / 11194 = 893 ppm. Over THIS 13.5 s piece the resulting end-of-song drift is about 10 ms, which passes. The same 893 ppm on a 3-minute song would drift about 161 ms and fail badly. Precision improves linearly with anchor span, so a longer song requires anchoring across more of it. See steering/beatmap-authoring.md §2.2.",
+        "_counterExample": "Had this been transcribed as an integer 128 BPM, the relative error would be 0.64 / 128.64 = 0.50%, drifting about 900 ms over 3 minutes. That is tens of times any Perfect window."
+      },
+      "timeSignature": { "numerator": 4, "denominator": 4 }
+    }
+  ],
+
+  "difficulties": [
+    {
+      "name": "Normal",
+      "tier": "2",
+      "laneCount": 4,
+
+      "notes": [
+        { "beat": 8,  "lane": 0, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 9,  "lane": 1, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 10, "lane": 2, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 11, "lane": 3, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 12, "lane": 0, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 12, "lane": 2, "type": "tap",  "anchorEvent": "crash" },
+        { "beat": 13, "lane": 1, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 14, "lane": 3, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 15, "lane": 2, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 16, "lane": 0, "type": "hold", "durationBeats": 2, "anchorEvent": "sustained bass" },
+        { "beat": 18, "lane": 1, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 19, "lane": 2, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 20, "lane": 3, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 21, "lane": 0, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 22, "lane": 1, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 24, "lane": 2, "type": "tap",  "anchorEvent": "final crash" }
+      ],
+
+      "computedMetrics": {
+        "_conversion": "sec_per_beat = 60 / 128.64 = 0.46641791. t = 0.482 + beat * 0.46641791",
+        "_firstNoteSeconds": 4.213343,
+        "_lastNoteSeconds": 11.67603,
+
+        "noteCount": 16,
+        "activeDurationSeconds": 7.462687,
+        "_activeDurationNote": "First note to last note (11.67603 - 4.213343), NOT the 13.5 s audio length. Using audio length as the denominator would give 16 / 13.5 = 1.19 NPS and understate the chart. See steering/difficulty-tiers.md §1.2.",
+
+        "averageNPS": 2.144,
+        "_averageNPSCheck": "16 / 7.462687 = 2.1440",
+
+        "peakNPS": 4.0,
+        "peakNPSWindowSeconds": 1.0,
+        "_peakNPSNote": "A 1.0 s window spans 2.144 beats at this tempo. The densest such window covers beats 11 through 13.14, containing notes at 11, 12, 12 and 13 - four notes. Peak NPS is meaningless without the window length, so always store them together. See steering/difficulty-tiers.md §3.1.",
+
+        "jackRatio": 0.0,
+        "_jackRatioNote": "No note follows another in the same lane, so 0 of 15 consecutive pairs are jacks. See steering/difficulty-tiers.md §3.2.",
+
+        "laneEntropy": 1.977,
+        "_laneEntropyCheck": "Lane counts are [4, 4, 5, 3] of 16, giving p = [0.25, 0.25, 0.3125, 0.1875]. H = -sum(p * log2 p) = 1.977 bits, against a 2.000 maximum for 4 lanes. See steering/difficulty-tiers.md §3.3.",
+
+        "chordDensity": 0.125,
+        "_chordDensityNote": "One 2-note chord at beat 12, so 2 of 16 notes are part of a simultaneous group. Chords lower the all-Perfect rate as p^n and that difficulty is invisible to NPS. See steering/difficulty-tiers.md §3.4 and steering/timing-windows.md §8.2.",
+
+        "minSameLaneIntervalMs": 932.8,
+        "_minSameLaneIntervalNote": "Lane 2 has notes at beats 10 and 12, a 2-beat gap: 2 * 0.46641791 = 0.9328 s. This constrains the outermost judgment window: W_miss <= 932.8 / 2 = 466.4 ms, which is not a binding constraint for any realistic window. See steering/timing-windows.md §5."
+      },
+
+      "sectionPlan": [
+        {
+          "label": "verse",
+          "startBeat": 8,
+          "endBeat": 16,
+          "targetNPSMin": 1.8,
+          "targetNPSMax": 2.6,
+          "actualNPS": 2.412
+        },
+        {
+          "label": "outro",
+          "startBeat": 16,
+          "endBeat": 24,
+          "targetNPSMin": 1.5,
+          "targetNPSMax": 2.2,
+          "actualNPS": 1.876
+        }
+      ]
+    }
+  ],
+
+  "validation": {
+    "gatesVersion": "beatmap-authoring.md §5",
+    "validatedAt": "2026-08-02T00:00:00Z",
+    "results": [
+      { "gate": 1,  "status": "pass", "detail": "Min same-lane interval 932.8 ms >= 2 * W_miss for any window up to 466 ms" },
+      { "gate": 2,  "status": "pass", "detail": "932.8 ms is far above any physiological floor" },
+      { "gate": 3,  "status": "pass", "detail": "Max simultaneous notes 2, within 4 available lanes" },
+      { "gate": 4,  "status": "pass", "detail": "Last note 11.676 s, hold ends 7.945 s, both within 13.5 s audio" },
+      { "gate": 5,  "status": "pass", "detail": "Single tempo segment starting at beat 0 <= first note beat 8, bpm > 0" },
+      { "gate": 6,  "status": "pass", "detail": "Same-lane note times strictly increasing, no duplicates" },
+      { "gate": 7,  "status": "pass", "detail": "Hold at beat 16 has duration 2 beats = 932.8 ms, well above any release window" },
+      { "gate": 8,  "status": "pass", "detail": "Earliest converted note time 4.213 s > 0" },
+      { "gate": 9,  "status": "pass", "detail": "Average NPS 2.14 and peak NPS 4.0 consistent with declared tier 2" },
+      { "gate": 10, "status": "pass", "detail": "End-of-song sync deviation 4.0 ms, within 10 ms tolerance" }
+    ],
+    "endOfSongSyncCheck": {
+      "lastNoteConvertedSeconds": 11.67603,
+      "nearestOnsetSeconds": 11.68,
+      "deviationMs": 3.97,
+      "toleranceMs": 10,
+      "status": "pass"
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "_meta": {
+    "template": "latency-budget-ios",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.2 (mobile structural facts)",
+      "steering/platform-latency.md §4 (Bluetooth audio)",
+      "steering/verification-policy.md §2 (separating A / I / D)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on real hardware.",
+    "instructions": "Device variance is narrower than Android but not negligible. Fill one copy per device generation you support, not one for iOS as a whole."
+  },
+
+  "platform": "ios",
+  "label": "iOS / iPadOS",
+
+  "structuralNotes": [
+    "The audio path is structurally longer than desktop, though the hardware range is more controlled than Android.",
+    "A low-latency audio path exists but requires specific session configuration and a preferred IO buffer duration to engage. Consult the official iOS audio documentation for the exact conditions - the API names and behavior there are authoritative over anything written here.",
+    "Touch input adds sampling and gesture-recognition latency on top of the input path.",
+    "Requesting a small IO buffer duration is a request, not a guarantee. Read back what you actually got rather than assuming the request was honored.",
+    "Bluetooth headphones are a common usage scenario, which compounds the problem. See §4.",
+    "Low power mode and thermal throttling raise latency. Include a throttled scenario in measurement."
+  ],
+
+  "measurement": {
+    "_note": "Obtain each of these on real hardware. Record the exact device model and OS version.",
+
+    "deviceCombination": {
+      "deviceModel": null,
+      "osVersion": null,
+      "audioOutputDevice": null,
+      "audioOutputType": null,
+      "audioOutputType_options": ["builtin-speaker", "wired-headphones", "usb-c", "bluetooth"],
+      "inputDevice": "touchscreen",
+      "requestedIOBufferDuration_ms": null,
+      "actualIOBufferDuration_ms": null,
+      "actualIOBufferDuration_note": "Read this back from the audio session rather than assuming your request was granted."
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D. Can be negative on touch devices - the settings UI must allow negative values. See audio-input-offset.md §2.4.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials. Record the tail - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful."
+    },
+
+    "configuration": {
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "If false, per-frame polling alone contributes (1000/fps)/sqrt(12) of jitter. Fix this before optimizing buffers. See platform-latency.md §3.1.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "gestureRecognitionDisabled": null,
+      "measuredUnderLowPowerMode": null
+    }
+  },
+
+  "derived": {
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3"
+    },
+    "singleParameterErrorIfMerged_ms": {
+      "value": null,
+      "formula": "I + D",
+      "source": "audio-input-offset.md §2.4"
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1",
+      "note": "This buffer size is simultaneously your audio thread's deadline. Any stall longer than it produces a dropout. See §2.2."
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / targetFrameRate) / sqrt(12)",
+      "source": "platform-latency.md §3.1"
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5"
+    }
+  },
+
+  "decisions": {
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen to W_min, or withhold the top grade with a stated reason, or reduce judgment tiers. See timing-windows.md §4.6."
+    },
+    "topGradeMathematicallyAchievable": {
+      "value": null,
+      "test": "For an all-Perfect requirement, evaluate 2*Phi(W_perfect / jitter_sigma) - 1 for a zero-error player. Below 1.0 means impossible, not hard.",
+      "source": "timing-windows.md §4.4"
+    },
+    "includeInSharedLeaderboard": {
+      "value": null,
+      "note": "A shared window must be derived from the worst supported platform's sigma_j."
+    },
+    "bluetoothHandling": {
+      "warnPlayerOnBluetoothDetected": null,
+      "separateProfileForBluetooth": null,
+      "excludeBluetoothFromSharedLeaderboard": null,
+      "note": "See platform-latency.md §4. Bluetooth latency is not a constant."
+    },
+    "perDeviceProfileRequired": true,
+    "calibrationRequired": true,
+    "detectAudioRouteChange": {
+      "required": true,
+      "note": "See audio-input-offset.md §5.2."
+    }
+  }
+}

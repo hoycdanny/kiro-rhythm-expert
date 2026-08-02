@@ -1,4 +1,26 @@
-node_modules/
+# OS
 .DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Kiro workspace config
+# This repo IS a Power; it should not ship its own workspace settings.
+# The distributable hook lives in hooks/, not .kiro/hooks/.
+.kiro/
+
+# Scratch and local notes
+document/
+scratch/
 *.log
-dist/
+
+# Local measurement data
+# Latency budgets filled with real device measurements are project-specific
+# and often contain device identifiers. Keep them in the consuming project,
+# not in this Power. The templates ship with null values on purpose.
+measurements/
+*.local.json

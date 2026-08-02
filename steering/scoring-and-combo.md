@@ -4,6 +4,10 @@ inclusion: auto
 
 # 分數、連段與評價
 
+<!-- File Purpose / 本檔案用途: Scoring, combo and grades - score decomposition, the quadratic blow-up of an uncapped combo multiplier, judgment weights and discrimination, grade thresholds versus jitter noise. / 分數、連段與評價，涵蓋分數分解、無上限乘數的二次爆炸、判定權重對鑑別力的影響、等第門檻、生命值與 fail 條件。 -->
+
+> **English summary**: Score structure and its statistical consequences. Contents: (1) the two purposes a score must serve simultaneously, and the tension between them; (2) **the quadratic blow-up of an uncapped combo multiplier** — score becomes a quadratic function of combo length, so a single miss in the middle of a long chart costs vastly more than the same miss near the end. The player's score therefore mainly reflects *where* they broke rather than *how accurately* they played. Includes the precise calculation, and shows that a **capped** multiplier makes the penalty position-independent; also how to keep a sense of combo without the pathology; (3) accuracy and judgment weights: how weights affect the visible gap between skill levels, and the important counter-intuitive result that **adjusting weights does not improve the signal-to-noise ratio** — plus the easily-misunderstood point that a jitter-induced bias does not average out as charts get longer; (4) grade tiers: threshold spacing must exceed the systematic score difference between platforms, or grades reflect hardware rather than skill; the top grade is better defined by judgment counts than by a pure accuracy threshold; and chords reduce the all-Perfect rate as `p^n`, which affects threshold fairness invisibly to NPS; (5) life and fail conditions, including the length bias created by a fixed per-miss life cost, death spirals, and no-fail modes; (6) cross-chart comparability; (7) a checklist. **Note**: the regression test in `verification-policy.md` §7 item 7 turns the combo-cap decision into an automated assertion, which is worth adding — an uncapped multiplier reintroduced later would otherwise look harmless in review.
+
 本指引處理分數系統的結構：分數該由什麼組成、無上限連段乘數為什麼是結構性錯誤、判定權重如何影響鑑別力、評價門檻與平台抖動的關係、以及生命值系統的長度偏誤。
 
 判定分級本身見 `timing-windows.md`；平台抖動的量化見 `timing-windows.md` §4。

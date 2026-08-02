@@ -4,6 +4,10 @@ inclusion: auto
 
 # 節奏遊戲基準原則
 
+<!-- File Purpose / 本檔案用途: Baseline principles and timeline architecture - where game time comes from. Drift derivations, anchor-plus-interpolation, re-anchoring triggers, symptom-to-root-cause table. / 節奏遊戲基準原則與時間軸架構，涵蓋漂移推導、錨點內插、重新錨定時機、症狀對根因對照表。 -->
+
+> **English summary**: Defines the foundation everything else rests on: **where game time comes from**. Read this for any timing-architecture question. Contents: (1) five baseline principles; (2) why the audio timeline is the only source of truth, with three independent drift sources quantified — per-frame estimation error (0.1 ms/frame at 60 fps reaches ~1.08 s over 3 minutes), an assumed frame rate that differs from actual (treating 59.94 Hz as 60 Hz drifts ~180 ms over 3 minutes), and float32 accumulation rounding; (3) the two-independent-clocks argument, showing that keeping 3-minute drift under ±10 ms requires 56 ppm relative accuracy, which consumer oscillators do not guarantee; (4) **why offset calibration cannot fix drift** — offset is a constant, drift is a function of time, and the symptom descriptions differ diagnostically; (5) the **anchor-plus-interpolation architecture** with pseudocode, whose error is bounded at ~0.021 ms because the authoritative value resets it every buffer — structurally different from unbounded accumulation, not merely better; (6) the complete list of situations requiring re-anchoring; (7) why scheduling audio on frame boundaries quantizes to ±8.3 ms at 60 fps; (8) a symptom-to-root-cause table; (9) input event timestamps, where using frame time adds a uniform 0–16.7 ms error at 60 fps whose random component becomes jitter that offset cannot absorb.
+
 本指引定義節奏遊戲最底層的一件事：**遊戲時間從哪裡來**。其他所有指引都建立在這之上——判定窗（`timing-windows.md`）、offset 校正（`audio-input-offset.md`）、譜面時間（`beatmap-authoring.md`）全部假設你已經有一條可信的權威時間軸。若時間軸是錯的，調整那些參數只是在補救錯誤的基礎。
 
 ---

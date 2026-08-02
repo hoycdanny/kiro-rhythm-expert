@@ -1,0 +1,135 @@
+{
+  "_meta": {
+    "template": "latency-budget-desktop",
+    "implements": "steering/platform-latency.md §7",
+    "relatedSteering": [
+      "steering/platform-latency.md §5.1 (desktop structural facts)",
+      "steering/verification-policy.md §2 (separating A / I / D)",
+      "steering/verification-policy.md §3 (jitter sampling)",
+      "steering/timing-windows.md §4.5 (the sigma_j <= 0.15 * W rule)"
+    ],
+    "confidence": "Structure and formulas HIGH (derivable). All measured values UNVERIFIED until you fill them in on real hardware.",
+    "instructions": "Do not populate measured fields with values copied from anywhere, including other projects. Measure them. An empty table means this platform's judgment window has no basis yet."
+  },
+
+  "platform": "desktop",
+  "label": "PC / Mac",
+
+  "structuralNotes": [
+    "Audio path is relatively short and players commonly use wired output, so desktop typically has the best latency and jitter of any platform. This is a tendency, not a guarantee.",
+    "The audio API mode materially changes latency: shared mode passes through the system mixer, exclusive mode bypasses it. Confirm which mode your engine uses and whether it is configurable. Engine official documentation is authoritative.",
+    "Player hardware variance is extreme: onboard audio, USB interfaces, Bluetooth, HDMI to monitor speakers. Per-device profiles are mandatory here, not a nice-to-have.",
+    "Frame rates are usually higher than on other platforms, which reduces the polling jitter term if you are stuck polling per frame."
+  ],
+
+  "measurement": {
+    "_note": "Obtain each of these on real hardware. Record the device combination alongside them; these values are meaningless without it.",
+
+    "deviceCombination": {
+      "audioOutputDevice": null,
+      "inputDevice": null,
+      "displayDevice": null
+    },
+
+    "A_audioOutputLatency_ms": {
+      "value": null,
+      "method": "Hardware loopback measurement, verification-policy.md §2.2",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "judgeOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A (audio-only tapping), audio-input-offset.md §3.1. Equals A + I.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "audioOffset_ms": {
+      "value": null,
+      "method": "Calibration mode A residual minus mode V residual, audio-input-offset.md §3.1. Equals A - D. May be negative.",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sigma_ms": {
+      "value": null,
+      "method": "Repeated trials, n >= 30, verification-policy.md §3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_maxDeviation_ms": {
+      "value": null,
+      "method": "Same trials as above. Record the tail, not just sigma - verification-policy.md §3.3",
+      "confidence": "UNVERIFIED until measured"
+    },
+    "jitter_sampleCount": {
+      "value": null,
+      "method": "Must be >= 30 for sigma to be meaningful. Sampling error of sigma is 1/sqrt(2(n-1))."
+    },
+
+    "configuration": {
+      "_note": "These are things you choose or read from the engine, not latency measurements. They determine derived jitter terms.",
+      "targetFrameRate_fps": null,
+      "usesInputEventTimestamps": null,
+      "usesInputEventTimestamps_note": "If false, per-frame polling alone contributes (1000/fps)/sqrt(12) of jitter. This is usually the largest single jitter source and the one fully under your control. See platform-latency.md §3.1.",
+      "audioBufferFrames": null,
+      "sampleRate_hz": null,
+      "audioApiMode": null,
+      "audioApiMode_options": ["shared", "exclusive", "unknown"]
+    }
+  },
+
+  "derived": {
+    "_note": "Compute these from the measured fields. Do not measure them independently.",
+
+    "I_inputLatency_ms": {
+      "value": null,
+      "formula": "judgeOffset - A",
+      "source": "audio-input-offset.md §2.2, verification-policy.md §2.3"
+    },
+    "D_displayLatency_ms": {
+      "value": null,
+      "formula": "A - audioOffset",
+      "source": "audio-input-offset.md §2.3, verification-policy.md §2.3"
+    },
+    "singleParameterErrorIfMerged_ms": {
+      "value": null,
+      "formula": "I + D",
+      "source": "audio-input-offset.md §2.4",
+      "note": "How wrong a single merged offset parameter would be. If this is larger than your Perfect window, a one-slider design is not viable on this device combination."
+    },
+    "audioBufferLatency_ms": {
+      "value": null,
+      "formula": "audioBufferFrames / sampleRate * 1000",
+      "source": "platform-latency.md §2.1",
+      "note": "Actual contribution is typically 1-2x this or more, because of multiple buffers in flight. This buffer size is also your audio thread's deadline - see §2.2."
+    },
+    "pollingJitter_sigma_ms": {
+      "value": null,
+      "formula": "usesInputEventTimestamps ? 0 : (1000 / targetFrameRate) / sqrt(12)",
+      "source": "platform-latency.md §3.1"
+    },
+    "W_min_ms": {
+      "value": null,
+      "formula": "jitter_sigma / 0.15",
+      "source": "timing-windows.md §4.5",
+      "note": "The narrowest judgment window that can be fair on this platform. Any tier narrower than this is measuring hardware jitter rather than player skill."
+    }
+  },
+
+  "decisions": {
+    "_note": "Fill these in only after the measured and derived sections are complete.",
+
+    "intendedNarrowestWindow_ms": null,
+    "narrowestWindowSatisfiesFairnessRule": {
+      "value": null,
+      "test": "intendedNarrowestWindow >= W_min",
+      "ifFalse": "Widen the window to W_min (recommended), or withhold the top grade on this platform and say why, or reduce the number of judgment tiers. See timing-windows.md §4.6."
+    },
+    "includeInSharedLeaderboard": {
+      "value": null,
+      "note": "If shared with other platforms, the window must be derived from the WORST platform's sigma_j. Otherwise ranking advantage comes from hardware, which is a spec defect rather than a balance problem. See timing-windows.md §4.6 step 4."
+    },
+    "perDeviceProfileRequired": true,
+    "perDeviceProfileRequired_note": "Mandatory on desktop. Player audio hardware variance is the largest of any platform. See audio-input-offset.md §5.1.",
+    "calibrationRequired": true,
+    "detectAudioRouteChange": {
+      "required": true,
+      "note": "Headphone plug/unplug and Bluetooth connect/disconnect change A by tens to hundreds of ms and invalidate the stored offset immediately. See audio-input-offset.md §5.2."
+    }
+  }
+}

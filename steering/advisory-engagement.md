@@ -4,6 +4,10 @@ inclusion: auto
 
 # 顧問參與流程指引
 
+<!-- File Purpose / 本檔案用途: Advisory engagement process - the entry point steering file. What to ask before answering, the fixed triage order, response structure, and responsibility boundaries. / 顧問參與流程指引，本 Power 的入口檔案。涵蓋必問的四個前提、固定排查順序、回應結構、責任邊界與跨 Power 交叉引用。 -->
+
+> **English summary**: This is the **entry point** — read it before answering any numeric question about judgment windows, offsets, latency, or difficulty. It covers: (1) the four prerequisites that must be known before any millisecond value is meaningful (target platform, input method, beatmap source, UGC), because platform jitter sets the floor on how narrow a window can be fair; (2) six further questions that improve advice quality; (3) common intake traps, including "just give me a value everyone uses" — the single most important request to refuse; (4) the **fixed seven-step triage order** for any "my timing feels wrong" report, which starts at the authoritative time source and reaches window tuning only at step 7; (5) the required response structure (derivation, assumptions with confidence levels, validity range, most fragile assumption, how to verify); (6) deliverables per project stage; (7) the boundary with `audio-team` — **BPM and tempo map belong here, arrangement decisions do not** — plus cross-references to other Powers.
+
 本指引是本 Power 的入口：回答「該問什麼、怎麼回、什麼時候該說這超出範圍」。其他指引回答「怎麼做」。顧問定位與三條不可妥協原則見 `POWER.md`，此處不重複。
 
 ---

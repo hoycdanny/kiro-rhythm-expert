@@ -1,0 +1,130 @@
+{
+  "_meta": {
+    "template": "beatmap-sync-check",
+    "implements": "steering/verification-policy.md §5.2 (automatable offline sync check)",
+    "relatedSteering": [
+      "steering/verification-policy.md §5.1 (why checking the opening is useless)",
+      "steering/verification-policy.md §5.3 (runtime sanity checks)",
+      "steering/beatmap-authoring.md §2 (BPM precision)",
+      "steering/rhythm-general.md §2.2 (drift magnitude)"
+    ],
+    "confidence": "HIGH. The three diagnostics and their interpretation are derivable; the regression slope literally equals the BPM relative error.",
+    "purpose": "This is the automated answer to 'lines up at the start, drifts by the end'. It runs offline, needs no hardware, and belongs in CI.",
+    "scopeNote": "Onset detection itself is outside this Power's scope (see POWER.md capability boundaries). This template specifies what to do with its output."
+  },
+
+  "whyEndOfSongMatters": {
+    "_source": "steering/verification-policy.md §5.1",
+    "principle": "Drift and BPM error grow linearly with time, so the first 10 seconds lining up says nothing about 3 minutes in.",
+    "workedExample": {
+      "bpmRelativeError": "0.5%",
+      "deviationAt10s": "50 ms - probably imperceptible",
+      "deviationAt180s": "900 ms - completely off"
+    },
+    "consequence": "A check that only validates the opening will pass a chart that is unplayable by its final chorus."
+  },
+
+  "procedure": [
+    {
+      "step": 1,
+      "action": "Run onset detection offline on the audio file to produce a list of onset times",
+      "note": "Algorithm choice is out of scope. Any onset detector whose output is a list of times will do."
+    },
+    {
+      "step": 2,
+      "action": "Convert every chart note time through the tempo map, then pair each with its nearest onset",
+      "note": "Use the accumulating conversion from beatmap-authoring.md §3.1. A single-BPM shortcut here would mask the very error you are looking for."
+    },
+    {
+      "step": 3,
+      "action": "Report three diagnostics: median deviation, maximum deviation, and the slope of a linear regression of deviation against time"
+    }
+  ],
+
+  "diagnostics": {
+    "_source": "steering/verification-policy.md §5.2",
+    "_note": "Each of the three maps to a distinct root cause. That separation is what makes this check actionable rather than just a pass/fail.",
+
+    "medianDeviation": {
+      "computed": null,
+      "unit": "ms",
+      "toleranceMs": 10,
+      "indicatesWhenAbnormal": "songOffset is wrong",
+      "remedy": "Adjust songOffset by the median deviation. This is a one-number fix and does not touch the notes.",
+      "status": null
+    },
+
+    "regressionSlope": {
+      "computed": null,
+      "unit": "dimensionless (ms of deviation per ms of elapsed time)",
+      "toleranceAbsolute": 0.000056,
+      "toleranceRationale": "5.6e-5 = 56 ppm keeps drift within about 10 ms over a 3-minute song: 5.6e-5 * 180000 ms = 10.1 ms. Tighten it for longer songs.",
+      "indicatesWhenAbnormal": "BPM ERROR. This is the important one.",
+      "remedy": {
+        "formula": "correctBPM = statedBPM * (1 + slope)",
+        "note": "The slope IS the relative error epsilon, so it converts directly into a corrected BPM. No trial and error needed."
+      },
+      "status": null,
+      "_whyThisIsTheKeyDiagnostic": "This single number distinguishes 'the whole chart is shifted' from 'the chart progressively diverges', which is exactly the distinction that separates an offset problem from a tempo problem. See rhythm-general.md §2.4."
+    },
+
+    "maximumDeviation": {
+      "computed": null,
+      "unit": "ms",
+      "toleranceMs": 30,
+      "indicatesWhenAbnormal": "If the maximum spikes within a specific section, the tempo map is missing a segment there - an unmarked tempo change.",
+      "remedy": "Add the missing tempo segment covering that region.",
+      "status": null,
+      "locationOfMaximumSeconds": null,
+      "_note": "Report WHERE the maximum occurs, not just its value. A spike localized to one section is a missing tempo segment; a maximum that grows steadily toward the end is the BPM error already caught by the slope."
+    }
+  },
+
+  "interpretationMatrix": {
+    "_note": "Read the three diagnostics together.",
+    "medianOnly": "songOffset wrong. Chart timing structure is fine.",
+    "slopeOnly": "BPM wrong. Correct it with the slope formula, then re-run.",
+    "medianAndSlope": "Both songOffset and BPM wrong. Fix BPM first, then re-measure the median - correcting the slope changes the median.",
+    "maxSpikeLocalized": "Missing tempo map segment at that location.",
+    "allWithinTolerance": "Chart is synchronized. Note that this validates the CHART against the AUDIO; it says nothing about the player's device latency, which is a separate axis entirely."
+  },
+
+  "runtimeSanityChecks": {
+    "_source": "steering/verification-policy.md §5.3",
+    "_note": "These are hard gates, not diagnostics. They belong in UGC validation as gate 4.",
+    "checks": [
+      {
+        "assertion": "computed time of the last note <= decoded audio length",
+        "status": null
+      },
+      {
+        "assertion": "computed end time of every hold <= decoded audio length",
+        "status": null
+      }
+    ]
+  },
+
+  "ciIntegration": {
+    "runOn": ["every chart addition", "every chart modification", "every tempo map modification"],
+    "failBuildWhen": [
+      "regressionSlope exceeds tolerance (BPM error)",
+      "any runtime sanity check fails"
+    ],
+    "warnOnlyWhen": [
+      "medianDeviation exceeds tolerance (single-number fix, does not block)",
+      "maximumDeviation exceeds tolerance without a localized spike"
+    ],
+    "note": "CI setup and execution cross-reference kiro-game-devops-expert."
+  },
+
+  "limitations": {
+    "onsetDetectionQuality": "The check is only as good as the onset list. A detector that misses quiet onsets will pair notes with the wrong onsets and produce noise. Validate the detector against a chart you know is correct before trusting its verdict on one you do not.",
+    "sparseCharts": "Regression slope needs notes spread across the song. A chart whose notes cluster in one section cannot reveal drift elsewhere - there is nothing to measure against.",
+    "notesWithoutOnsets": "A note with no audible anchor has no correct onset to pair with, so it adds noise. This is also a chart design problem in its own right - see beatmap-authoring.md §4.1.",
+    "doesNotValidate": [
+      "Player device latency (a separate axis - see latency-measurement-checklist.md)",
+      "Whether the chart is fun",
+      "Whether note placement is musically sensible beyond onset alignment"
+    ]
+  }
+}

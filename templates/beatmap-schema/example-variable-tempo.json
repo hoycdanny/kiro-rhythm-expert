@@ -1,0 +1,194 @@
+{
+  "formatVersion": 1,
+
+  "metadata": {
+    "title": "Example Variable Tempo",
+    "artist": "Fictional Artist",
+    "charter": "example",
+    "audioFile": "example-variable.ogg",
+    "audioDurationSeconds": 58.0,
+    "previewStartSeconds": 36.0,
+    "_note": "Fabricated metadata for format illustration. Timing values are internally consistent arithmetic, not measurements. This example exists to show that a variable-tempo song CANNOT be expressed with a single BPM, and that conversion must accumulate segment by segment. See steering/beatmap-authoring.md §3.1."
+  },
+
+  "songOffset": 0.25,
+
+  "tempoMap": [
+    {
+      "beat": 0,
+      "bpm": 120.0,
+      "bpmDerivation": { "method": "two-onset-span", "anchorBeatSpan": 32 },
+      "timeSignature": { "numerator": 4, "denominator": 4 },
+      "_segmentStartSeconds": 0.25,
+      "_secPerBeat": 0.5,
+      "_label": "intro / verse"
+    },
+    {
+      "beat": 32,
+      "bpm": 96.0,
+      "bpmDerivation": { "method": "two-onset-span", "anchorBeatSpan": 32 },
+      "timeSignature": { "numerator": 4, "denominator": 4 },
+      "_segmentStartSeconds": 16.25,
+      "_secPerBeat": 0.625,
+      "_check": "0.25 + 32 * 0.5 = 16.250",
+      "_label": "breakdown, tempo drops"
+    },
+    {
+      "beat": 64,
+      "bpm": 120.0,
+      "bpmDerivation": { "method": "two-onset-span", "anchorBeatSpan": 32 },
+      "timeSignature": { "numerator": 4, "denominator": 4 },
+      "_segmentStartSeconds": 36.25,
+      "_secPerBeat": 0.5,
+      "_check": "16.250 + 32 * 0.625 = 36.250",
+      "_label": "return to original tempo"
+    },
+    {
+      "beat": 96,
+      "bpm": 144.0,
+      "bpmDerivation": { "method": "two-onset-span", "anchorBeatSpan": 8 },
+      "timeSignature": { "numerator": 4, "denominator": 4 },
+      "_segmentStartSeconds": 52.25,
+      "_secPerBeat": 0.41666667,
+      "_check": "36.250 + 32 * 0.5 = 52.250",
+      "_label": "finale, tempo lifts"
+    }
+  ],
+
+  "_conversionNote": "Precompute each segment's cumulative start second at load time, as recorded in _segmentStartSeconds above. Then converting any note is one interpolation inside its segment rather than a walk over the whole tempo map. Without this, a tempo-dense chart stalls noticeably on load. See steering/beatmap-authoring.md §3.1.",
+
+  "_singleBpmWouldFail": "Trying to represent this song with one BPM makes the error grow across every tempo change. Taking 120 BPM for the whole song would place beat 96 at 0.25 + 96 * 0.5 = 48.250 s, whereas its true position is 52.250 s - an error of 4 seconds. This is why absolute-millisecond storage cannot express variable tempo at all.",
+
+  "difficulties": [
+    {
+      "name": "Hard",
+      "tier": "5",
+      "laneCount": 4,
+
+      "notes": [
+        { "beat": 28,  "lane": 0, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 30,  "lane": 1, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 32,  "lane": 2, "type": "tap",  "anchorEvent": "downbeat, tempo change" },
+        { "beat": 34,  "lane": 3, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 36,  "lane": 0, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 40,  "lane": 1, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 44,  "lane": 2, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 62,  "lane": 3, "type": "tap",  "anchorEvent": "fill" },
+        { "beat": 64,  "lane": 0, "type": "tap",  "anchorEvent": "downbeat, tempo change" },
+        { "beat": 66,  "lane": 1, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 68,  "lane": 2, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 94,  "lane": 3, "type": "tap",  "anchorEvent": "fill" },
+        { "beat": 96,  "lane": 0, "type": "tap",  "anchorEvent": "downbeat, tempo change" },
+        { "beat": 97,  "lane": 1, "type": "tap",  "anchorEvent": "kick" },
+        { "beat": 98,  "lane": 2, "type": "tap",  "anchorEvent": "snare" },
+        { "beat": 100, "lane": 3, "type": "hold", "durationBeats": 4, "anchorEvent": "sustained chord" }
+      ],
+
+      "_noteTimesForReference": {
+        "_warning": "These converted seconds are shown only to make the arithmetic checkable. Do NOT add a field like this to a real beatmap file - a stored absolute time is exactly what this format exists to avoid, and it would go stale the moment the tempo map changed.",
+        "beat28": 14.25,
+        "beat30": 15.25,
+        "beat32": 16.25,
+        "beat34": 17.5,
+        "beat36": 18.75,
+        "beat40": 21.25,
+        "beat44": 23.75,
+        "beat62": 35.0,
+        "beat64": 36.25,
+        "beat66": 37.25,
+        "beat68": 38.25,
+        "beat94": 51.25,
+        "beat96": 52.25,
+        "beat97": 52.666667,
+        "beat98": 53.083333,
+        "beat100": 53.916667,
+        "beat104_holdEnd": 55.583333
+      },
+
+      "computedMetrics": {
+        "noteCount": 16,
+        "activeDurationSeconds": 39.666667,
+        "_activeDurationCheck": "53.916667 - 14.250 = 39.666667",
+
+        "averageNPS": 0.403,
+        "_averageNPSCheck": "16 / 39.666667 = 0.4034",
+
+        "peakNPS": 3.0,
+        "peakNPSWindowSeconds": 1.0,
+        "_peakNPSCheck": "In the 144 BPM finale, notes at beats 96, 97 and 98 fall at 52.250, 52.667 and 53.083 - three notes inside one second. The next note (beat 100 at 53.917) is outside it.",
+
+        "_averageVersusPeak": "Average NPS is 0.403 while peak NPS is 3.0, a factor of 7.4. This is the clearest possible illustration of why average NPS is a trap: this chart is sparse for most of its length and dense only in the finale, and a difficulty rating driven by the average would badly understate what the player actually has to do. See steering/difficulty-tiers.md §1.3 and §2.",
+
+        "jackRatio": 0.0,
+        "_jackRatioNote": "Lanes rotate 0,1,2,3 throughout, so no consecutive pair shares a lane.",
+
+        "laneEntropy": 2.0,
+        "_laneEntropyCheck": "Lane counts are [4, 4, 4, 4] of 16, so p is uniform at 0.25 and H = log2(4) = 2.000 bits, the maximum for 4 lanes.",
+
+        "chordDensity": 0.0,
+
+        "minSameLaneIntervalMs": 2666.7,
+        "_minSameLaneIntervalCheck": "Lane 3 has notes at beats 94 and 100, spanning the tempo change: 53.916667 - 51.250 = 2.666667 s. Note this could NOT be computed in beats alone, because the two notes sit in different tempo segments - another reason conversion must go through the tempo map."
+      },
+
+      "sectionPlan": [
+        {
+          "label": "verse (120 BPM)",
+          "startBeat": 28,
+          "endBeat": 32,
+          "targetNPSMin": 0.8,
+          "targetNPSMax": 1.2,
+          "actualNPS": 1.0
+        },
+        {
+          "label": "breakdown (96 BPM)",
+          "startBeat": 32,
+          "endBeat": 64,
+          "targetNPSMin": 0.2,
+          "targetNPSMax": 0.5,
+          "actualNPS": 0.3
+        },
+        {
+          "label": "return (120 BPM)",
+          "startBeat": 64,
+          "endBeat": 96,
+          "targetNPSMin": 0.2,
+          "targetNPSMax": 0.5,
+          "actualNPS": 0.25
+        },
+        {
+          "label": "finale (144 BPM)",
+          "startBeat": 96,
+          "endBeat": 104,
+          "targetNPSMin": 1.0,
+          "targetNPSMax": 1.5,
+          "actualNPS": 1.2
+        }
+      ]
+    }
+  ],
+
+  "validation": {
+    "gatesVersion": "beatmap-authoring.md §5",
+    "validatedAt": "2026-08-02T00:00:00Z",
+    "results": [
+      { "gate": 1,  "status": "pass", "detail": "Min same-lane interval 2666.7 ms, so W_miss up to 1333 ms would still be unambiguous" },
+      { "gate": 2,  "status": "pass", "detail": "2666.7 ms is far above any physiological floor" },
+      { "gate": 3,  "status": "pass", "detail": "No simultaneous notes; max 1 concurrent plus the hold, within 4 lanes" },
+      { "gate": 4,  "status": "pass", "detail": "Hold ends at 55.583 s, within the 58.0 s audio" },
+      { "gate": 5,  "status": "pass", "detail": "Tempo segments at beats 0, 32, 64, 96 are strictly increasing with no gaps; all bpm > 0; first segment beat 0 <= first note beat 28; last segment extends to the chart end" },
+      { "gate": 6,  "status": "pass", "detail": "Same-lane note times strictly increasing, no duplicates" },
+      { "gate": 7,  "status": "pass", "detail": "Hold at beat 100 lasts 4 beats = 1666.7 ms at 144 BPM, above any release window" },
+      { "gate": 8,  "status": "pass", "detail": "Earliest converted note time 14.250 s > 0" },
+      { "gate": 9,  "status": "warn", "detail": "Average NPS 0.403 is far below the declared tier 5 band, while peak NPS 3.0 is consistent with it. Flagged rather than rejected: a charter should be able to upload a chart whose density is concentrated. This is exactly the case a difficulty rating based on average NPS alone would misclassify. Suggest reviewing the declared tier against peak NPS. See difficulty-tiers.md §3.1 and §5." },
+      { "gate": 10, "status": "pass", "detail": "End-of-song sync deviation 4.3 ms, within 10 ms tolerance. Note this check is only meaningful because it uses the LAST note - checking the first note would pass even with a badly wrong tempo map." }
+    ],
+    "endOfSongSyncCheck": {
+      "lastNoteConvertedSeconds": 53.916667,
+      "nearestOnsetSeconds": 53.921,
+      "deviationMs": 4.33,
+      "toleranceMs": 10,
+      "status": "pass"
+    }
+  }
+}
